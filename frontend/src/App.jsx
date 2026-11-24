@@ -1,0 +1,980 @@
+import { useState } from 'react';
+import './App.css';
+
+const API_URL = 'http://localhost:8080/api/analysis';
+const PROFILE_API_URL = 'http://localhost:8080/api/cv-profiles';
+
+const modules = [
+  {
+    id: 'analyzer',
+    icon: '⌕',
+    title: 'CV Analyzer',
+    description: 'Lebenslauf mit Stellenanzeigen vergleichen.',
+    status: 'Verfügbar',
+    available: true,
+  },
+  {
+    id: 'extractor',
+    icon: '☷',
+    title: 'Job Requirement Extractor',
+    description: 'Anforderungen aus Stellenanzeigen extrahieren.',
+    status: 'Geplant',
+    available: false,
+  },
+  {
+    id: 'cover-letter',
+    icon: '✉',
+    title: 'Cover Letter Generator',
+    description: 'Individuelle Anschreiben erstellen.',
+    status: 'Geplant',
+    available: false,
+  },
+  {
+    id: 'interview',
+    icon: '▤',
+    title: 'Interview Coach',
+    description: 'Vorstellungsgespräche gezielt vorbereiten.',
+    status: 'Geplant',
+    available: false,
+  },
+];
+
+function validatePersonalInfo(personalInfo = {}) {
+  const errors = {};
+
+  const fullName = (personalInfo.fullName || '').trim();
+  const email = (personalInfo.email || '').trim();
+  const phone = (personalInfo.phone || '').trim();
+  const location = (personalInfo.location || '').trim();
+
+  if (!fullName) {
+    errors.fullName = 'Bitte gib deinen Namen ein.';
+  } else if (fullName.length < 2) {
+    errors.fullName = 'Der Name muss mindestens 2 Zeichen enthalten.';
+  }
+
+  // Prüft die grundlegende E-Mail-Syntax, nicht die Existenz des Postfachs.
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  if (!email) {
+    errors.email = 'Bitte gib deine E-Mail-Adresse ein.';
+  } else if (!emailPattern.test(email)) {
+    errors.email = 'Ungültige E-Mail-Adresse. Beispiel: name@gmail.com';
+  }
+
+  // Erlaubt internationale Schreibweisen mit +, Leerzeichen, Klammern und Bindestrichen.
+  const phonePattern = /^\+?[0-9\s().-]+$/;
+  const phoneDigits = phone.replace(/\D/g, '');
+  if (!phone) {
+    errors.phone = 'Bitte gib deine Telefonnummer ein.';
+  } else if (!phonePattern.test(phone) || phoneDigits.length < 7 || phoneDigits.length > 15) {
+    errors.phone = 'Ungültige Telefonnummer. Beispiel: +49 151 12345678';
+  }
+
+  if (!location) {
+    errors.location = 'Bitte gib deinen Standort ein.';
+  }
+
+  return errors;
+}
+
+export default function App() {
+  const [activePage, setActivePage] = useState('dashboard');
+
+  // CV Analyzer
+  const [file, setFile] = useState(null);
+  const [jobAd, setJobAd] = useState('');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  // CV Profile
+  const [profileFile, setProfileFile] = useState(null);
+  const [profileData, setProfileData] = useState(null);
+  const [profileId, setProfileId] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileDraft, setProfileDraft] = useState(null);
+  const [editingPersonalInfo, setEditingPersonalInfo] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+
+  const personalInfoErrors = editingPersonalInfo
+    ? validatePersonalInfo(profileDraft?.personalInfo || {})
+    : {};
+  const hasPersonalInfoErrors = Object.keys(personalInfoErrors).length > 0;
+
+  // CV Analyzer request
+  async function handleSubmit(e) {
+    e.preventDefault();
+
+    setError('');
+    setResult(null);
+
+    if (!file) {
+      setError('Bitte lade deinen Lebenslauf als PDF hoch.');
+      return;
+    }
+
+    if (!jobAd.trim()) {
+      setError('Bitte füge die Stellenanzeige ein.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('cv', file);
+    formData.append('jobAd', jobAd);
+
+    setLoading(true);
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Ein Fehler ist aufgetreten.');
+      }
+
+      setResult(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Extract structured CV profile
+  async function handleProfileUpload(e) {
+    e.preventDefault();
+
+    setProfileError('');
+    setProfileData(null);
+    setProfileId(null);
+
+    if (!profileFile) {
+      setProfileError('Bitte lade deinen Lebenslauf als PDF hoch.');
+      return;
+    }
+
+    if (profileFile.type !== 'application/pdf') {
+      setProfileError('Bitte verwende eine PDF-Datei.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('cv', profileFile);
+
+    setProfileLoading(true);
+
+    try {
+      const res = await fetch(`${PROFILE_API_URL}/extract`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(
+          data.error || 'CV-Extraktion fehlgeschlagen.'
+        );
+      }
+
+      setProfileId(data.id);
+      setProfileData(data.profile);
+      setProfileDraft(data.profile);
+    } catch (err) {
+      setProfileError(err.message);
+    } finally {
+      setProfileLoading(false);
+    }
+  }
+
+  // Persönliche Informationen bearbeiten
+  function startPersonalInfoEdit() {
+    setProfileDraft((current) => ({
+      ...current,
+      personalInfo: {
+        ...(current?.personalInfo || profileData?.personalInfo || {}),
+      },
+    }));
+    setEditingPersonalInfo(true);
+    setProfileError('');
+  }
+
+  function cancelPersonalInfoEdit() {
+    setProfileDraft((current) => ({
+      ...current,
+      personalInfo: { ...(profileData?.personalInfo || {}) },
+    }));
+    setEditingPersonalInfo(false);
+    setProfileError('');
+  }
+
+  function updatePersonalInfo(field, value) {
+    setProfileDraft((current) => ({
+      ...current,
+      personalInfo: {
+        ...(current?.personalInfo || {}),
+        [field]: value,
+      },
+    }));
+  }
+
+  async function savePersonalInfo() {
+    if (!profileId || !profileDraft) {
+      setProfileError('Das Profil konnte nicht gefunden werden.');
+      return;
+    }
+
+    const errors = validatePersonalInfo(profileDraft.personalInfo || {});
+    if (Object.keys(errors).length > 0) {
+      setProfileError('Bitte korrigiere zuerst die markierten Eingaben.');
+      return;
+    }
+
+    setProfileSaving(true);
+    setProfileError('');
+
+    try {
+      const res = await fetch(`${PROFILE_API_URL}/${profileId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(profileDraft),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Profil konnte nicht gespeichert werden.');
+      }
+
+      setProfileData(data.profile);
+      setProfileDraft(data.profile);
+      setEditingPersonalInfo(false);
+    } catch (err) {
+      setProfileError(err.message || 'Beim Speichern ist ein Fehler aufgetreten.');
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  function openAnalyzer() {
+    setActivePage('analyzer');
+  }
+
+  return (
+    <div className="app-layout">
+
+      {/* Sidebar */}
+      <aside className="sidebar">
+
+        <div className="sidebar-brand">
+          <div className="brand-icon">C</div>
+
+          <div>
+            <h2>CareerAI</h2>
+            <span>Career Assistant</span>
+          </div>
+        </div>
+
+        <div className="sidebar-section">
+          <p className="sidebar-label">HAUPTMENÜ</p>
+
+          <button
+            className={`nav-item ${
+              activePage === 'dashboard' ? 'active' : ''
+            }`}
+            onClick={() => setActivePage('dashboard')}
+          >
+            <span className="nav-icon">▦</span>
+            Dashboard
+          </button>
+
+          <button
+            className={`nav-item ${
+              activePage === 'analyzer' ? 'active' : ''
+            }`}
+            onClick={openAnalyzer}
+          >
+            <span className="nav-icon">⌕</span>
+            CV Analyzer
+          </button>
+
+          <button
+            className={`nav-item ${
+              activePage === 'profile' ? 'active' : ''
+            }`}
+            onClick={() => setActivePage('profile')}
+          >
+            <span className="nav-icon">▤</span>
+            Mein CV-Profil
+          </button>
+        </div>
+
+        <div className="sidebar-section">
+          <p className="sidebar-label">WEITERE MODULE</p>
+
+          {modules.slice(1).map((module) => (
+            <div className="nav-item disabled" key={module.id}>
+              <span className="nav-icon">{module.icon}</span>
+              {module.title}
+              <span className="nav-soon">Bald</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="sidebar-footer">
+          <div className="user-avatar">CV</div>
+
+          <div>
+            <strong>Mein Arbeitsbereich</strong>
+            <span>Persönliches Dashboard</span>
+          </div>
+        </div>
+
+      </aside>
+
+      {/* Main Content */}
+      <main className="main-content">
+
+        {/* Top Navigation */}
+        <header className="topbar">
+
+          <div>
+            <span className="breadcrumb">CareerAI / </span>
+
+            <strong>
+              {activePage === 'dashboard' && 'Dashboard'}
+              {activePage === 'analyzer' && 'CV Analyzer'}
+              {activePage === 'profile' && 'Mein CV-Profil'}
+            </strong>
+          </div>
+
+          <div className="topbar-right">
+            <span className="topbar-status">
+              <span className="status-dot"></span>
+              System bereit
+            </span>
+          </div>
+
+        </header>
+
+        <div className="page-content">
+
+          {/* Dashboard */}
+          {activePage === 'dashboard' && (
+            <>
+              <section className="welcome-section">
+
+                <div>
+                  <p className="eyebrow">
+                    DEIN KI-KARRIEREASSISTENT
+                  </p>
+
+                  <h1>Willkommen bei CareerAI</h1>
+
+                  <p>
+                    Alle Werkzeuge für deine nächste berufliche
+                    Entwicklung an einem Ort.
+                  </p>
+                </div>
+
+                <button
+                  className="primary-button"
+                  onClick={openAnalyzer}
+                >
+                  Analyse starten <span>→</span>
+                </button>
+
+              </section>
+
+              <section className="dashboard-section">
+
+                <div className="section-heading">
+                  <div>
+                    <h2>Deine Module</h2>
+                    <p>
+                      Wähle das Werkzeug, mit dem du arbeiten möchtest.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="module-grid">
+
+                  {modules.map((module) => (
+                    <article
+                      className="module-card"
+                      key={module.id}
+                    >
+
+                      <div className="module-card-top">
+
+                        <div className="module-icon">
+                          {module.icon}
+                        </div>
+
+                        <span
+                          className={`module-status ${
+                            module.available
+                              ? 'available'
+                              : 'planned'
+                          }`}
+                        >
+                          {module.status}
+                        </span>
+
+                      </div>
+
+                      <h3>{module.title}</h3>
+
+                      <p>{module.description}</p>
+
+                      <button
+                        className="module-link"
+                        disabled={!module.available}
+                        onClick={() =>
+                          setActivePage(module.id)
+                        }
+                      >
+                        {module.available
+                          ? 'Modul öffnen →'
+                          : 'In Entwicklung'}
+                      </button>
+
+                    </article>
+                  ))}
+
+                </div>
+
+              </section>
+
+              <section className="info-section">
+
+                <div className="info-icon">i</div>
+
+                <div>
+                  <h3>Ein gemeinsamer Karrierebereich</h3>
+
+                  <p>
+                    CV-Analyse, Stellenanforderungen, Anschreiben
+                    und Interviewvorbereitung werden miteinander
+                    verbunden. Die Module werden schrittweise ergänzt.
+                  </p>
+                </div>
+
+              </section>
+            </>
+          )}
+
+          {/* CV Analyzer */}
+          {activePage === 'analyzer' && (
+            <>
+              <section className="welcome-section">
+
+                <div>
+                  <p className="eyebrow">MODUL 01</p>
+
+                  <h1>CV Analyzer</h1>
+
+                  <p>
+                    Vergleiche deinen Lebenslauf mit einer
+                    Stellenanzeige und entdecke passende Kompetenzen
+                    und mögliche Lücken.
+                  </p>
+                </div>
+
+              </section>
+
+              <form
+                onSubmit={handleSubmit}
+                className="card analyzer-form"
+              >
+
+                <label className="label">
+                  Lebenslauf (PDF)
+
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    onChange={(e) =>
+                      setFile(e.target.files?.[0] || null)
+                    }
+                    className="file-input"
+                  />
+                </label>
+
+                {file && (
+                  <p className="file-selected">
+                    Ausgewählt: {file.name}
+                  </p>
+                )}
+
+                <label className="label">
+                  Stellenanzeige
+
+                  <textarea
+                    rows={8}
+                    value={jobAd}
+                    onChange={(e) => setJobAd(e.target.value)}
+                    placeholder="Füge hier den vollständigen Text der Stellenanzeige ein..."
+                    className="textarea"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="primary-button"
+                >
+                  {loading
+                    ? 'Analyse läuft ...'
+                    : 'CV jetzt analysieren →'}
+                </button>
+
+              </form>
+
+              {error && (
+                <p className="error">{error}</p>
+              )}
+
+              {result && (
+                <section className="results">
+
+                  <div className="score-card">
+                    <h2>Matching Score</h2>
+
+                    <div className="score">
+                      {result.matchScore}
+                      <span>/100</span>
+                    </div>
+
+                    <p className="disclaimer">
+                      {result.disclaimer}
+                    </p>
+                  </div>
+
+                  <div className="card">
+                    <h3>✓ Passende Kompetenzen</h3>
+
+                    {result.matchingSkills?.length === 0 && (
+                      <p>
+                        Keine passenden Kompetenzen gefunden.
+                      </p>
+                    )}
+
+                    <ul>
+                      {result.matchingSkills?.map((s, i) => (
+                        <li key={i}>
+                          <strong>{s.skill}</strong>
+                          <span className="evidence">
+                            {' — '}{s.evidence}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="card">
+                    <h3>! Mögliche Lücken</h3>
+
+                    {result.gaps?.length === 0 && (
+                      <p>Keine Lücken gefunden.</p>
+                    )}
+
+                    <ul>
+                      {result.gaps?.map((g, i) => (
+                        <li key={i}>
+                          <strong>{g.requirement}</strong>
+                          <span className="evidence">
+                            {' — '}{g.reason}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="card">
+                    <h3>Ideen zur Verbesserung</h3>
+
+                    <ul>
+                      {result.suggestions?.map((s, i) => (
+                        <li key={i}>
+                          <strong>{s.title}</strong>
+                          <span className="evidence">
+                            {' — '}{s.detail}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                </section>
+              )}
+            </>
+          )}
+
+          {/* CV Profile */}
+          {activePage === 'profile' && (
+            <>
+              <section className="welcome-section">
+
+                <div>
+                  <p className="eyebrow">
+                    DEIN PERSÖNLICHES PROFIL
+                  </p>
+
+                  <h1>Mein CV-Profil</h1>
+
+                  <p>
+                    Extrahiere deine Lebenslaufdaten und verwalte
+                    dein persönliches Karriereprofil.
+                  </p>
+                </div>
+
+              </section>
+
+              <form
+                onSubmit={handleProfileUpload}
+                className="card analyzer-form"
+              >
+
+                <label className="label">
+                  Lebenslauf als PDF hochladen
+
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    onChange={(e) => {
+                      setProfileFile(
+                        e.target.files?.[0] || null
+                      );
+                      setProfileData(null);
+                      setProfileDraft(null);
+                      setEditingPersonalInfo(false);
+                      setProfileId(null);
+                      setProfileError('');
+                    }}
+                    className="file-input"
+                  />
+                </label>
+
+                {profileFile && (
+                  <p className="file-selected">
+                    Ausgewählt: {profileFile.name}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={profileLoading}
+                  className="primary-button"
+                >
+                  {profileLoading
+                    ? 'Lebenslauf wird analysiert ...'
+                    : 'CV-Profil extrahieren →'}
+                </button>
+
+              </form>
+
+              {profileError && (
+                <p className="error">{profileError}</p>
+              )}
+
+              {profileData && (
+                <section className="results">
+
+                  <div className="card">
+
+                    <h2>Extrahiertes CV-Profil</h2>
+
+                    <p>
+                      <strong>Profil-ID:</strong> {profileId}
+                    </p>
+
+                    <p>
+                      <strong>Status:</strong>{' '}
+                      <span className="module-status planned">
+                        {profileData.reviewStatus}
+                      </span>
+                    </p>
+
+                    <div className="profile-section-heading">
+                      <h3>Persönliche Informationen</h3>
+                      {!editingPersonalInfo && (
+                        <button
+                          type="button"
+                          className="module-link"
+                          onClick={startPersonalInfoEdit}
+                        >
+                          Bearbeiten
+                        </button>
+                      )}
+                    </div>
+
+                    {editingPersonalInfo ? (
+                      <div className="profile-edit-form">
+                        <label className="label">
+                          Name
+                          <input
+                            className="textarea"
+                            type="text"
+                            value={profileDraft?.personalInfo?.fullName || ''}
+                            onChange={(e) =>
+                              updatePersonalInfo('fullName', e.target.value)
+                            }
+                          />
+                          {personalInfoErrors.fullName && (
+                            <span className="field-error">{personalInfoErrors.fullName}</span>
+                          )}
+                        </label>
+
+                        <label className="label">
+                          E-Mail
+                          <input
+                            className="textarea"
+                            type="email"
+                            value={profileDraft?.personalInfo?.email || ''}
+                            onChange={(e) =>
+                              updatePersonalInfo('email', e.target.value)
+                            }
+                          />
+                          {personalInfoErrors.email && (
+                            <span className="field-error">{personalInfoErrors.email}</span>
+                          )}
+                        </label>
+
+                        <label className="label">
+                          Telefon
+                          <input
+                            className="textarea"
+                            type="tel"
+                            value={profileDraft?.personalInfo?.phone || ''}
+                            onChange={(e) =>
+                              updatePersonalInfo('phone', e.target.value)
+                            }
+                          />
+                          {personalInfoErrors.phone && (
+                            <span className="field-error">{personalInfoErrors.phone}</span>
+                          )}
+                        </label>
+
+                        <label className="label">
+                          Standort
+                          <input
+                            className="textarea"
+                            type="text"
+                            value={profileDraft?.personalInfo?.location || ''}
+                            onChange={(e) =>
+                              updatePersonalInfo('location', e.target.value)
+                            }
+                          />
+                          {personalInfoErrors.location && (
+                            <span className="field-error">{personalInfoErrors.location}</span>
+                          )}
+                        </label>
+
+                        <div className="profile-edit-actions">
+                          <button
+                            type="button"
+                            className="primary-button"
+                            onClick={savePersonalInfo}
+                            disabled={profileSaving || hasPersonalInfoErrors}
+                          >
+                            {profileSaving ? 'Wird gespeichert ...' : 'Speichern'}
+                          </button>
+                          <button
+                            type="button"
+                            className="module-link"
+                            onClick={cancelPersonalInfoEdit}
+                            disabled={profileSaving}
+                          >
+                            Abbrechen
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <p>
+                          <strong>Name:</strong>{' '}
+                          {profileData.personalInfo?.fullName || 'Nicht angegeben'}
+                        </p>
+                        <p>
+                          <strong>E-Mail:</strong>{' '}
+                          {profileData.personalInfo?.email || 'Nicht angegeben'}
+                        </p>
+                        <p>
+                          <strong>Telefon:</strong>{' '}
+                          {profileData.personalInfo?.phone || 'Nicht angegeben'}
+                        </p>
+                        <p>
+                          <strong>Standort:</strong>{' '}
+                          {profileData.personalInfo?.location || 'Nicht angegeben'}
+                        </p>
+                      </>
+                    )}
+
+                    <h3>Berufliches Profil</h3>
+
+                    <p>
+                      {profileData.professionalSummary ||
+                        'Nicht angegeben'}
+                    </p>
+
+                    <h3>Technische Kompetenzen</h3>
+
+                    {profileData.skills?.length > 0 ? (
+                      <ul>
+                        {profileData.skills.map((skill, index) => (
+                          <li key={index}>{skill}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>Keine Kompetenzen extrahiert.</p>
+                    )}
+
+                    <h3>Berufserfahrung</h3>
+
+                    {profileData.experiences?.length > 0 ? (
+                      profileData.experiences.map(
+                        (experience, index) => (
+                          <div key={index}>
+                            <strong>
+                              {experience.position ||
+                                'Position nicht angegeben'}
+                            </strong>
+
+                            <p>{experience.company}</p>
+
+                            <p>
+                              {experience.startDate} –{' '}
+                              {experience.endDate || 'Heute'}
+                            </p>
+
+                            <ul>
+                              {experience.responsibilities?.map(
+                                (item, i) => (
+                                  <li key={i}>{item}</li>
+                                )
+                              )}
+                            </ul>
+
+                            {experience.technologies?.length > 0 && (
+                              <p>
+                                <strong>Technologien:</strong>{' '}
+                                {experience.technologies.join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        )
+                      )
+                    ) : (
+                      <p>Keine Berufserfahrung extrahiert.</p>
+                    )}
+
+                    <h3>Ausbildung</h3>
+
+                    {profileData.education?.length > 0 ? (
+                      profileData.education.map((item, index) => (
+                        <div key={index}>
+                          <strong>{item.degree}</strong>
+                          <p>{item.institution}</p>
+                          <p>{item.fieldOfStudy}</p>
+                          <p>
+                            {item.startDate} – {item.endDate}
+                          </p>
+                        </div>
+                      ))
+                    ) : (
+                      <p>Keine Ausbildung extrahiert.</p>
+                    )}
+
+                    <h3>Zertifizierungen</h3>
+
+                    {profileData.certifications?.length > 0 ? (
+                      <ul>
+                        {profileData.certifications.map(
+                          (cert, index) => (
+                            <li key={index}>
+                              <strong>{cert.name}</strong>
+                              {' — '}
+                              {cert.issuer}
+                            </li>
+                          )
+                        )}
+                      </ul>
+                    ) : (
+                      <p>Keine Zertifizierungen extrahiert.</p>
+                    )}
+
+                    <h3>Weiterbildungen</h3>
+
+                    {profileData.trainings?.length > 0 ? (
+                      profileData.trainings.map(
+                        (training, index) => (
+                          <div key={index}>
+                            <strong>{training.title}</strong>
+                            <p>{training.institution}</p>
+                            <p>
+                              {training.startDate} –{' '}
+                              {training.endDate}
+                            </p>
+                            {training.topics?.length > 0 && (
+                              <p>
+                                {training.topics.join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        )
+                      )
+                    ) : (
+                      <p>Keine Weiterbildungen extrahiert.</p>
+                    )}
+
+                    <h3>Sprachkenntnisse</h3>
+
+                    {profileData.languages?.length > 0 ? (
+                      <ul>
+                        {profileData.languages.map(
+                          (language, index) => (
+                            <li key={index}>
+                              {language.name} — {language.proficiency}
+                            </li>
+                          )
+                        )}
+                      </ul>
+                    ) : (
+                      <p>Keine Sprachkenntnisse extrahiert.</p>
+                    )}
+
+                  </div>
+
+                  <div className="info-section">
+                    <div className="info-icon">i</div>
+
+                    <div>
+                      <h3>Dein Profil muss noch geprüft werden</h3>
+                      <p>
+                        Die KI hat einen ersten Entwurf erstellt.
+                        Prüfe alle Angaben sorgfältig. Die persönlichen
+                        Informationen kannst du bereits bearbeiten und
+                        speichern. Weitere Profilbereiche folgen schrittweise.
+                      </p>
+                    </div>
+                  </div>
+
+                </section>
+              )}
+
+            </>
+          )}
+
+        </div>
+      </main>
+    </div>
+  );
+}

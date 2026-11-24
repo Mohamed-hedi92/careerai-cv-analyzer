@@ -1,0 +1,194 @@
+
+package com.moham.cv_analyzer.controller;
+
+import com.moham.cv_analyzer.model.CvProfile;
+import com.moham.cv_analyzer.model.CvProfileDraft;
+import com.moham.cv_analyzer.service.CvProfileExtractionService;
+import com.moham.cv_analyzer.service.CvProfileService;
+import com.moham.cv_analyzer.service.LlmAnalysisService;
+import com.moham.cv_analyzer.service.PdfExtractionService;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.Map;
+import java.util.NoSuchElementException;
+
+@RestController
+@RequestMapping("/api/cv-profiles")
+public class CvProfileController {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(CvProfileController.class);
+
+    private final PdfExtractionService pdfExtractionService;
+    private final CvProfileExtractionService cvProfileExtractionService;
+    private final CvProfileService cvProfileService;
+
+    public CvProfileController(
+            PdfExtractionService pdfExtractionService,
+            CvProfileExtractionService cvProfileExtractionService,
+            CvProfileService cvProfileService) {
+
+        this.pdfExtractionService = pdfExtractionService;
+        this.cvProfileExtractionService = cvProfileExtractionService;
+        this.cvProfileService = cvProfileService;
+    }
+
+    @PostMapping(
+            value = "/extract",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<?> extractProfile(
+            @RequestParam("cv") MultipartFile cv) {
+
+        if (cv == null || cv.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Please upload a CV PDF file."));
+        }
+
+        try {
+            String cvText = pdfExtractionService.extractText(
+                    cv.getInputStream()
+            );
+
+            if (cvText == null || cvText.isBlank()) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("error", "The PDF contains no readable text."));
+            }
+
+            // Extract structured CV data using AI
+            CvProfileDraft draft =
+                    cvProfileExtractionService.extractProfile(cvText);
+
+            // Save the extracted profile in PostgreSQL
+            CvProfile savedProfile = cvProfileService.saveProfile(draft);
+
+            // Return the saved profile information
+            return ResponseEntity.ok(
+                    Map.of(
+                            "id", savedProfile.getId(),
+                            "createdAt", savedProfile.getCreatedAt(),
+                            "profile", draft
+                    )
+            );
+
+        } catch (LlmAnalysisService.RateLimitException e) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of(
+                            "error",
+                            "AI service limit reached. Please try again later."
+                    ));
+
+        } catch (IOException | IllegalArgumentException e) {
+            log.warn("CV extraction input error: {}", e.getMessage());
+
+            return ResponseEntity.badRequest()
+                    .body(Map.of(
+                            "error",
+                            "The uploaded PDF could not be processed."
+                    ));
+
+        } catch (Exception e) {
+            log.error("Unexpected error during CV profile extraction.", e);
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of(
+                            "error",
+                            "CV profile extraction failed."
+                    ));
+        }
+    }
+
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getProfile(@PathVariable Long id) {
+
+        try {
+            CvProfileDraft profile = cvProfileService.getProfile(id);
+
+            return ResponseEntity.ok(
+                    Map.of(
+                            "id", id,
+                            "profile", profile
+                    )
+            );
+
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "CV profile not found."));
+
+        } catch (Exception e) {
+            log.error("Could not retrieve CV profile.", e);
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Could not retrieve CV profile."));
+        }
+    }
+
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> updateProfile(
+            @PathVariable Long id,
+            @RequestBody CvProfileDraft updatedDraft) {
+
+        try {
+            CvProfile updatedProfile =
+                    cvProfileService.updateProfile(id, updatedDraft);
+
+            return ResponseEntity.ok(
+                    Map.of(
+                            "id", updatedProfile.getId(),
+                            "createdAt", updatedProfile.getCreatedAt(),
+                            "profile", cvProfileService.getProfile(id)
+                    )
+            );
+
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "CV profile not found."));
+
+        } catch (Exception e) {
+            log.error("Could not update CV profile.", e);
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Could not update CV profile."));
+        }
+    }
+
+    @PatchMapping("/{id}/confirm")
+    public ResponseEntity<?> confirmProfile(@PathVariable Long id) {
+
+        try {
+            CvProfile confirmedProfile =
+                    cvProfileService.confirmProfile(id);
+
+            CvProfileDraft profile =
+                    cvProfileService.getProfile(id);
+
+            return ResponseEntity.ok(
+                    Map.of(
+                            "id", confirmedProfile.getId(),
+                            "createdAt", confirmedProfile.getCreatedAt(),
+                            "profile", profile
+                    )
+            );
+
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "CV profile not found."));
+
+        } catch (Exception e) {
+            log.error("Could not confirm CV profile.", e);
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Could not confirm CV profile."));
+        }
+    }
+}
