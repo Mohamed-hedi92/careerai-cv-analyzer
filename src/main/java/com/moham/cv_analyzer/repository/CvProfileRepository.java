@@ -4,5 +4,9 @@ package com.moham.cv_analyzer.repository;
 import com.moham.cv_analyzer.model.CvProfile;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Optional;
+
 public interface CvProfileRepository extends JpaRepository<CvProfile, Long> {
+
+    Optional<CvProfile> findByIdAndOwner_Id(Long id, Long ownerId);
 }

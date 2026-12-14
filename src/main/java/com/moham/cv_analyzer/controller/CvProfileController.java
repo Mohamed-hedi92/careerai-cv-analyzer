@@ -13,6 +13,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -34,8 +36,8 @@ public class CvProfileController {
     public CvProfileController(
             PdfExtractionService pdfExtractionService,
             CvProfileExtractionService cvProfileExtractionService,
-            CvProfileService cvProfileService) {
-
+            CvProfileService cvProfileService
+    ) {
         this.pdfExtractionService = pdfExtractionService;
         this.cvProfileExtractionService = cvProfileExtractionService;
         this.cvProfileService = cvProfileService;
@@ -46,7 +48,9 @@ public class CvProfileController {
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
     public ResponseEntity<?> extractProfile(
-            @RequestParam("cv") MultipartFile cv) {
+            @RequestParam("cv") MultipartFile cv,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
 
         if (cv == null || cv.isEmpty()) {
             return ResponseEntity.badRequest()
@@ -63,14 +67,14 @@ public class CvProfileController {
                         .body(Map.of("error", "The PDF contains no readable text."));
             }
 
-            // Extract structured CV data using AI
             CvProfileDraft draft =
                     cvProfileExtractionService.extractProfile(cvText);
 
-            // Save the extracted profile in PostgreSQL
-            CvProfile savedProfile = cvProfileService.saveProfile(draft);
+            CvProfile savedProfile = cvProfileService.saveProfile(
+                    draft,
+                    userDetails.getUsername()
+            );
 
-            // Return the saved profile information
             return ResponseEntity.ok(
                     Map.of(
                             "id", savedProfile.getId(),
@@ -106,12 +110,17 @@ public class CvProfileController {
         }
     }
 
-
     @GetMapping("/{id}")
-    public ResponseEntity<?> getProfile(@PathVariable Long id) {
+    public ResponseEntity<?> getProfile(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
 
         try {
-            CvProfileDraft profile = cvProfileService.getProfile(id);
+            CvProfileDraft profile = cvProfileService.getProfile(
+                    id,
+                    userDetails.getUsername()
+            );
 
             return ResponseEntity.ok(
                     Map.of(
@@ -132,21 +141,28 @@ public class CvProfileController {
         }
     }
 
-
     @PutMapping("/{id}")
     public ResponseEntity<?> updateProfile(
             @PathVariable Long id,
-            @RequestBody CvProfileDraft updatedDraft) {
+            @RequestBody CvProfileDraft updatedDraft,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
 
         try {
-            CvProfile updatedProfile =
-                    cvProfileService.updateProfile(id, updatedDraft);
+            CvProfile updatedProfile = cvProfileService.updateProfile(
+                    id,
+                    updatedDraft,
+                    userDetails.getUsername()
+            );
 
             return ResponseEntity.ok(
                     Map.of(
                             "id", updatedProfile.getId(),
                             "createdAt", updatedProfile.getCreatedAt(),
-                            "profile", cvProfileService.getProfile(id)
+                            "profile", cvProfileService.getProfile(
+                                    id,
+                                    userDetails.getUsername()
+                            )
                     )
             );
 
@@ -163,14 +179,21 @@ public class CvProfileController {
     }
 
     @PatchMapping("/{id}/confirm")
-    public ResponseEntity<?> confirmProfile(@PathVariable Long id) {
+    public ResponseEntity<?> confirmProfile(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
 
         try {
-            CvProfile confirmedProfile =
-                    cvProfileService.confirmProfile(id);
+            CvProfile confirmedProfile = cvProfileService.confirmProfile(
+                    id,
+                    userDetails.getUsername()
+            );
 
-            CvProfileDraft profile =
-                    cvProfileService.getProfile(id);
+            CvProfileDraft profile = cvProfileService.getProfile(
+                    id,
+                    userDetails.getUsername()
+            );
 
             return ResponseEntity.ok(
                     Map.of(

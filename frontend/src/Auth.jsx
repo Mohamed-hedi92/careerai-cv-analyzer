@@ -1,0 +1,169 @@
+import { useState } from 'react';
+import { apiFetch } from './api';
+import './Auth.css';
+
+const AUTH_API_URL = 'http://localhost:8080/api/auth';
+
+export default function Auth({ onAuthSuccess }) {
+  const [mode, setMode] = useState('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const isLogin = mode === 'login';
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+
+    setError('');
+    setMessage('');
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('Bitte gib eine gültige E-Mail-Adresse ein.');
+      return;
+    }
+
+    if (password.length < 12) {
+      setError('Das Passwort muss mindestens 12 Zeichen lang sein.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await apiFetch(
+        `${AUTH_API_URL}/${isLogin ? 'login' : 'register'}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email: normalizedEmail,
+            password,
+          }),
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || 'Die Anfrage konnte nicht verarbeitet werden.'
+        );
+      }
+
+      if (isLogin) {
+        onAuthSuccess(data);
+      } else {
+        setMessage(
+          data.message || 'Registrierung erfolgreich. Du kannst dich jetzt anmelden.'
+        );
+        setMode('login');
+        setPassword('');
+      }
+    } catch (err) {
+      setError(err.message || 'Verbindung zum Server fehlgeschlagen.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function switchMode(nextMode) {
+    setMode(nextMode);
+    setError('');
+    setMessage('');
+    setPassword('');
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-card">
+        <div className="auth-brand">
+          <div className="auth-brand-icon">C</div>
+          <span>CareerAI</span>
+        </div>
+
+        <div className="auth-heading">
+          <h1>{isLogin ? 'Willkommen zurück' : 'Konto erstellen'}</h1>
+          <p>
+            {isLogin
+              ? 'Melde dich an, um deinen persönlichen Arbeitsbereich zu öffnen.'
+              : 'Erstelle dein Konto und starte mit CareerAI.'}
+          </p>
+        </div>
+
+        {error && (
+          <div className="auth-message auth-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {message && (
+          <div className="auth-message auth-success" role="status">
+            {message}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="auth-email">E-Mail-Adresse</label>
+          <input
+            id="auth-email"
+            type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+
+          <label htmlFor="auth-password">Passwort</label>
+          <input
+            id="auth-password"
+            type="password"
+            autoComplete={isLogin ? 'current-password' : 'new-password'}
+            placeholder="Mindestens 12 Zeichen"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            minLength={12}
+            required
+          />
+
+          <button
+            className="auth-submit"
+            type="submit"
+            disabled={loading}
+          >
+            {loading
+              ? 'Bitte warten ...'
+              : isLogin
+                ? 'Anmelden'
+                : 'Konto erstellen'}
+          </button>
+        </form>
+
+        <div className="auth-switch">
+          {isLogin ? (
+            <>
+              Noch kein Konto?{' '}
+              <button type="button" onClick={() => switchMode('register')}>
+                Jetzt registrieren
+              </button>
+            </>
+          ) : (
+            <>
+              Bereits registriert?{' '}
+              <button type="button" onClick={() => switchMode('login')}>
+                Zur Anmeldung
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}

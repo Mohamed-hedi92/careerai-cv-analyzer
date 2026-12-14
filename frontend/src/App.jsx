@@ -1,8 +1,12 @@
-import { useState } from 'react';
+
+import { useEffect, useState } from 'react';
 import './App.css';
+import Auth from './Auth';
+import { apiFetch } from './api';
 
 const API_URL = 'http://localhost:8080/api/analysis';
 const PROFILE_API_URL = 'http://localhost:8080/api/cv-profiles';
+const AUTH_API_URL = 'http://localhost:8080/api/auth';
 
 const modules = [
   {
@@ -15,7 +19,7 @@ const modules = [
   },
   {
     id: 'extractor',
-    icon: '☷',
+    icon: '⚙',
     title: 'Job Requirement Extractor',
     description: 'Anforderungen aus Stellenanzeigen extrahieren.',
     status: 'Geplant',
@@ -31,7 +35,7 @@ const modules = [
   },
   {
     id: 'interview',
-    icon: '▤',
+    icon: '◤',
     title: 'Interview Coach',
     description: 'Vorstellungsgespräche gezielt vorbereiten.',
     status: 'Geplant',
@@ -55,6 +59,7 @@ function validatePersonalInfo(personalInfo = {}) {
 
   // Prüft die grundlegende E-Mail-Syntax, nicht die Existenz des Postfachs.
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
   if (!email) {
     errors.email = 'Bitte gib deine E-Mail-Adresse ein.';
   } else if (!emailPattern.test(email)) {
@@ -64,9 +69,14 @@ function validatePersonalInfo(personalInfo = {}) {
   // Erlaubt internationale Schreibweisen mit +, Leerzeichen, Klammern und Bindestrichen.
   const phonePattern = /^\+?[0-9\s().-]+$/;
   const phoneDigits = phone.replace(/\D/g, '');
+
   if (!phone) {
     errors.phone = 'Bitte gib deine Telefonnummer ein.';
-  } else if (!phonePattern.test(phone) || phoneDigits.length < 7 || phoneDigits.length > 15) {
+  } else if (
+    !phonePattern.test(phone) ||
+    phoneDigits.length < 7 ||
+    phoneDigits.length > 15
+  ) {
     errors.phone = 'Ungültige Telefonnummer. Beispiel: +49 151 12345678';
   }
 
@@ -79,6 +89,12 @@ function validatePersonalInfo(personalInfo = {}) {
 
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
+
+  // Authentifizierung
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   // CV Analyzer
   const [file, setFile] = useState(null);
@@ -100,7 +116,94 @@ export default function App() {
   const personalInfoErrors = editingPersonalInfo
     ? validatePersonalInfo(profileDraft?.personalInfo || {})
     : {};
-  const hasPersonalInfoErrors = Object.keys(personalInfoErrors).length > 0;
+
+  const hasPersonalInfoErrors =
+    Object.keys(personalInfoErrors).length > 0;
+
+  // Beim Start prüfen, ob bereits eine gültige Session existiert
+  useEffect(() => {
+    let active = true;
+
+    async function checkSession() {
+      try {
+        const response = await apiFetch(`${AUTH_API_URL}/me`);
+
+        if (!response.ok) {
+          if (active) {
+            setUser(null);
+          }
+          return;
+        }
+
+        const data = await response.json();
+
+        if (active) {
+          setUser(data);
+        }
+      } catch (err) {
+        if (active) {
+          setUser(null);
+        }
+      } finally {
+        if (active) {
+          setAuthLoading(false);
+        }
+      }
+    }
+
+    checkSession();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Nach erfolgreicher Anmeldung den Benutzer übernehmen
+  function handleAuthSuccess(data) {
+    setUser(data);
+    setLogoutError('');
+    setError('');
+    setActivePage('dashboard');
+  }
+
+  // Benutzer abmelden
+  async function handleLogout() {
+    setLogoutLoading(true);
+    setLogoutError('');
+
+    try {
+      const response = await apiFetch(`${AUTH_API_URL}/logout`, {
+        method: 'POST',
+      });
+
+      if (!response.ok) {
+        throw new Error('Abmeldung fehlgeschlagen.');
+      }
+
+      setUser(null);
+
+      // Benutzerbezogene Daten aus dem Frontend zurücksetzen
+      setActivePage('dashboard');
+
+      setFile(null);
+      setJobAd('');
+      setResult(null);
+      setError('');
+
+      setProfileFile(null);
+      setProfileData(null);
+      setProfileDraft(null);
+      setProfileId(null);
+      setProfileError('');
+      setEditingPersonalInfo(false);
+    } catch (err) {
+      setLogoutError(
+        err.message || 'Beim Abmelden ist ein Fehler aufgetreten.'
+      );
+    } finally {
+      setLogoutLoading(false);
+    }
+  }
 
   // CV Analyzer request
   async function handleSubmit(e) {
@@ -126,26 +229,28 @@ export default function App() {
     setLoading(true);
 
     try {
-      const res = await fetch(API_URL, {
+      const res = await apiFetch(API_URL, {
         method: 'POST',
         body: formData,
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        throw new Error(data.error || 'Ein Fehler ist aufgetreten.');
+        throw new Error(
+          data.error || data.message || 'Ein Fehler ist aufgetreten.'
+        );
       }
 
       setResult(data);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Die Analyse ist fehlgeschlagen.');
     } finally {
       setLoading(false);
     }
   }
 
-  // Extract structured CV profile
+  // CV-Profil extrahieren
   async function handleProfileUpload(e) {
     e.preventDefault();
 
@@ -169,16 +274,18 @@ export default function App() {
     setProfileLoading(true);
 
     try {
-      const res = await fetch(`${PROFILE_API_URL}/extract`, {
+      const res = await apiFetch(`${PROFILE_API_URL}/extract`, {
         method: 'POST',
         body: formData,
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         throw new Error(
-          data.error || 'CV-Extraktion fehlgeschlagen.'
+          data.error ||
+            data.message ||
+            'CV-Extraktion fehlgeschlagen.'
         );
       }
 
@@ -186,7 +293,9 @@ export default function App() {
       setProfileData(data.profile);
       setProfileDraft(data.profile);
     } catch (err) {
-      setProfileError(err.message);
+      setProfileError(
+        err.message || 'Beim Extrahieren ist ein Fehler aufgetreten.'
+      );
     } finally {
       setProfileLoading(false);
     }
@@ -200,6 +309,7 @@ export default function App() {
         ...(current?.personalInfo || profileData?.personalInfo || {}),
       },
     }));
+
     setEditingPersonalInfo(true);
     setProfileError('');
   }
@@ -209,6 +319,7 @@ export default function App() {
       ...current,
       personalInfo: { ...(profileData?.personalInfo || {}) },
     }));
+
     setEditingPersonalInfo(false);
     setProfileError('');
   }
@@ -223,15 +334,21 @@ export default function App() {
     }));
   }
 
+  // Persönliche Informationen speichern
   async function savePersonalInfo() {
     if (!profileId || !profileDraft) {
       setProfileError('Das Profil konnte nicht gefunden werden.');
       return;
     }
 
-    const errors = validatePersonalInfo(profileDraft.personalInfo || {});
+    const errors = validatePersonalInfo(
+      profileDraft.personalInfo || {}
+    );
+
     if (Object.keys(errors).length > 0) {
-      setProfileError('Bitte korrigiere zuerst die markierten Eingaben.');
+      setProfileError(
+        'Bitte korrigiere zuerst die markierten Eingaben.'
+      );
       return;
     }
 
@@ -239,7 +356,7 @@ export default function App() {
     setProfileError('');
 
     try {
-      const res = await fetch(`${PROFILE_API_URL}/${profileId}`, {
+      const res = await apiFetch(`${PROFILE_API_URL}/${profileId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -247,17 +364,23 @@ export default function App() {
         body: JSON.stringify(profileDraft),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        throw new Error(data.error || 'Profil konnte nicht gespeichert werden.');
+        throw new Error(
+          data.error ||
+            data.message ||
+            'Profil konnte nicht gespeichert werden.'
+        );
       }
 
       setProfileData(data.profile);
       setProfileDraft(data.profile);
       setEditingPersonalInfo(false);
     } catch (err) {
-      setProfileError(err.message || 'Beim Speichern ist ein Fehler aufgetreten.');
+      setProfileError(
+        err.message || 'Beim Speichern ist ein Fehler aufgetreten.'
+      );
     } finally {
       setProfileSaving(false);
     }
@@ -265,6 +388,20 @@ export default function App() {
 
   function openAnalyzer() {
     setActivePage('analyzer');
+  }
+
+  // Während der Session-Prüfung Ladeanzeige zeigen
+  if (authLoading) {
+    return (
+      <div className="auth-page">
+        <p>CareerAI wird geladen ...</p>
+      </div>
+    );
+  }
+
+  // Ohne Anmeldung keinen Zugriff auf den Arbeitsbereich
+  if (!user) {
+    return <Auth onAuthSuccess={handleAuthSuccess} />;
   }
 
   return (
@@ -311,7 +448,7 @@ export default function App() {
             }`}
             onClick={() => setActivePage('profile')}
           >
-            <span className="nav-icon">▤</span>
+            <span className="nav-icon">◤</span>
             Mein CV-Profil
           </button>
         </div>
@@ -331,9 +468,9 @@ export default function App() {
         <div className="sidebar-footer">
           <div className="user-avatar">CV</div>
 
-          <div>
+          <div className="sidebar-user-info">
             <strong>Mein Arbeitsbereich</strong>
-            <span>Persönliches Dashboard</span>
+            <span>{user?.email || 'Angemeldet'}</span>
           </div>
         </div>
 
@@ -360,9 +497,22 @@ export default function App() {
               <span className="status-dot"></span>
               System bereit
             </span>
+
+            <button
+              type="button"
+              className="module-link"
+              onClick={handleLogout}
+              disabled={logoutLoading}
+            >
+              {logoutLoading ? 'Abmeldung ...' : 'Abmelden'}
+            </button>
           </div>
 
         </header>
+
+        {logoutError && (
+          <p className="error">{logoutError}</p>
+        )}
 
         <div className="page-content">
 
@@ -437,9 +587,7 @@ export default function App() {
                       <button
                         className="module-link"
                         disabled={!module.available}
-                        onClick={() =>
-                          setActivePage(module.id)
-                        }
+                        onClick={() => setActivePage(module.id)}
                       >
                         {module.available
                           ? 'Modul öffnen →'
@@ -650,9 +798,7 @@ export default function App() {
                     type="file"
                     accept="application/pdf"
                     onChange={(e) => {
-                      setProfileFile(
-                        e.target.files?.[0] || null
-                      );
+                      setProfileFile(e.target.files?.[0] || null);
                       setProfileData(null);
                       setProfileDraft(null);
                       setEditingPersonalInfo(false);
@@ -705,6 +851,7 @@ export default function App() {
 
                     <div className="profile-section-heading">
                       <h3>Persönliche Informationen</h3>
+
                       {!editingPersonalInfo && (
                         <button
                           type="button"
@@ -718,75 +865,118 @@ export default function App() {
 
                     {editingPersonalInfo ? (
                       <div className="profile-edit-form">
+
                         <label className="label">
                           Name
+
                           <input
                             className="textarea"
                             type="text"
-                            value={profileDraft?.personalInfo?.fullName || ''}
+                            value={
+                              profileDraft?.personalInfo?.fullName || ''
+                            }
                             onChange={(e) =>
-                              updatePersonalInfo('fullName', e.target.value)
+                              updatePersonalInfo(
+                                'fullName',
+                                e.target.value
+                              )
                             }
                           />
+
                           {personalInfoErrors.fullName && (
-                            <span className="field-error">{personalInfoErrors.fullName}</span>
+                            <span className="field-error">
+                              {personalInfoErrors.fullName}
+                            </span>
                           )}
                         </label>
 
                         <label className="label">
                           E-Mail
+
                           <input
                             className="textarea"
                             type="email"
-                            value={profileDraft?.personalInfo?.email || ''}
+                            value={
+                              profileDraft?.personalInfo?.email || ''
+                            }
                             onChange={(e) =>
-                              updatePersonalInfo('email', e.target.value)
+                              updatePersonalInfo(
+                                'email',
+                                e.target.value
+                              )
                             }
                           />
+
                           {personalInfoErrors.email && (
-                            <span className="field-error">{personalInfoErrors.email}</span>
+                            <span className="field-error">
+                              {personalInfoErrors.email}
+                            </span>
                           )}
                         </label>
 
                         <label className="label">
                           Telefon
+
                           <input
                             className="textarea"
                             type="tel"
-                            value={profileDraft?.personalInfo?.phone || ''}
+                            value={
+                              profileDraft?.personalInfo?.phone || ''
+                            }
                             onChange={(e) =>
-                              updatePersonalInfo('phone', e.target.value)
+                              updatePersonalInfo(
+                                'phone',
+                                e.target.value
+                              )
                             }
                           />
+
                           {personalInfoErrors.phone && (
-                            <span className="field-error">{personalInfoErrors.phone}</span>
+                            <span className="field-error">
+                              {personalInfoErrors.phone}
+                            </span>
                           )}
                         </label>
 
                         <label className="label">
                           Standort
+
                           <input
                             className="textarea"
                             type="text"
-                            value={profileDraft?.personalInfo?.location || ''}
+                            value={
+                              profileDraft?.personalInfo?.location || ''
+                            }
                             onChange={(e) =>
-                              updatePersonalInfo('location', e.target.value)
+                              updatePersonalInfo(
+                                'location',
+                                e.target.value
+                              )
                             }
                           />
+
                           {personalInfoErrors.location && (
-                            <span className="field-error">{personalInfoErrors.location}</span>
+                            <span className="field-error">
+                              {personalInfoErrors.location}
+                            </span>
                           )}
                         </label>
 
                         <div className="profile-edit-actions">
+
                           <button
                             type="button"
                             className="primary-button"
                             onClick={savePersonalInfo}
-                            disabled={profileSaving || hasPersonalInfoErrors}
+                            disabled={
+                              profileSaving || hasPersonalInfoErrors
+                            }
                           >
-                            {profileSaving ? 'Wird gespeichert ...' : 'Speichern'}
+                            {profileSaving
+                              ? 'Wird gespeichert ...'
+                              : 'Speichern'}
                           </button>
+
                           <button
                             type="button"
                             className="module-link"
@@ -795,25 +985,33 @@ export default function App() {
                           >
                             Abbrechen
                           </button>
+
                         </div>
                       </div>
                     ) : (
                       <>
                         <p>
                           <strong>Name:</strong>{' '}
-                          {profileData.personalInfo?.fullName || 'Nicht angegeben'}
+                          {profileData.personalInfo?.fullName ||
+                            'Nicht angegeben'}
                         </p>
+
                         <p>
                           <strong>E-Mail:</strong>{' '}
-                          {profileData.personalInfo?.email || 'Nicht angegeben'}
+                          {profileData.personalInfo?.email ||
+                            'Nicht angegeben'}
                         </p>
+
                         <p>
                           <strong>Telefon:</strong>{' '}
-                          {profileData.personalInfo?.phone || 'Nicht angegeben'}
+                          {profileData.personalInfo?.phone ||
+                            'Nicht angegeben'}
                         </p>
+
                         <p>
                           <strong>Standort:</strong>{' '}
-                          {profileData.personalInfo?.location || 'Nicht angegeben'}
+                          {profileData.personalInfo?.location ||
+                            'Nicht angegeben'}
                         </p>
                       </>
                     )}
@@ -923,6 +1121,7 @@ export default function App() {
                               {training.startDate} –{' '}
                               {training.endDate}
                             </p>
+
                             {training.topics?.length > 0 && (
                               <p>
                                 {training.topics.join(', ')}
@@ -958,6 +1157,7 @@ export default function App() {
 
                     <div>
                       <h3>Dein Profil muss noch geprüft werden</h3>
+
                       <p>
                         Die KI hat einen ersten Entwurf erstellt.
                         Prüfe alle Angaben sorgfältig. Die persönlichen

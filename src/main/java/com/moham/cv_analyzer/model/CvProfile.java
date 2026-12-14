@@ -19,11 +19,16 @@ public class CvProfile {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "owner_id", nullable = false)
+    private AppUser owner;
+
     protected CvProfile() {
     }
 
-    public CvProfile(String profileData) {
+    public CvProfile(String profileData, AppUser owner) {
         this.profileData = profileData;
+        this.owner = owner;
     }
 
     @PrePersist
@@ -45,5 +50,9 @@ public class CvProfile {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public AppUser getOwner() {
+        return owner;
     }
 }

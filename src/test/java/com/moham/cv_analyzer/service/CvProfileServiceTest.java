@@ -1,20 +1,23 @@
+
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.model.AppUser;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.model.CvProfileDraft;
 import com.moham.cv_analyzer.repository.CvProfileRepository;
+import com.moham.cv_analyzer.repository.UserRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import org.mockito.Mock;
 import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -22,8 +25,17 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class CvProfileServiceTest {
 
+    private static final String EMAIL = "test@example.com";
+    private static final Long USER_ID = 1L;
+
     @Mock
     private CvProfileRepository repository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private AppUser owner;
 
     @InjectMocks
     private CvProfileService cvProfileService;
@@ -48,51 +60,62 @@ class CvProfileServiceTest {
                 List.of(),
                 CvProfileDraft.ReviewStatus.PENDING
         );
+
+        when(userRepository.findByEmail(EMAIL))
+                .thenReturn(Optional.of(owner));
+
+        lenient().when(owner.getId()).thenReturn(USER_ID);
     }
 
     @Test
-    void saveProfileShouldSaveProfile() {
+    void saveProfileShouldSaveProfileWithOwner() {
         when(repository.save(any(CvProfile.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        CvProfile result = cvProfileService.saveProfile(draft);
+        CvProfile result = cvProfileService.saveProfile(draft, EMAIL);
 
         assertNotNull(result);
         assertNotNull(result.getProfileData());
+        assertEquals(owner, result.getOwner());
+
         verify(repository).save(any(CvProfile.class));
     }
 
     @Test
-    void getProfileShouldReturnProfile() throws Exception {
-        CvProfile profile = new CvProfile(
-                tools.jackson.databind.json.JsonMapper.builder()
-                        .build()
-                        .writeValueAsString(draft)
-        );
+    void getProfileShouldReturnOwnProfile() throws Exception {
+        String json = tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .writeValueAsString(draft);
 
-        when(repository.findById(1L))
+        CvProfile profile = new CvProfile(json, owner);
+
+        when(repository.findByIdAndOwner_Id(1L, USER_ID))
                 .thenReturn(Optional.of(profile));
 
-        CvProfileDraft result = cvProfileService.getProfile(1L);
+        CvProfileDraft result =
+                cvProfileService.getProfile(1L, EMAIL);
 
         assertEquals("Max Muster", result.personalInfo().fullName());
         assertEquals(
                 CvProfileDraft.ReviewStatus.PENDING,
                 result.reviewStatus()
         );
+
+        verify(repository).findByIdAndOwner_Id(1L, USER_ID);
     }
 
     @Test
     void updateProfileShouldResetReviewStatusToPending() throws Exception {
-        CvProfile existingProfile = new CvProfile("{}");
+        CvProfile existingProfile = new CvProfile("{}", owner);
 
-        when(repository.findById(1L))
+        when(repository.findByIdAndOwner_Id(1L, USER_ID))
                 .thenReturn(Optional.of(existingProfile));
 
         when(repository.save(any(CvProfile.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        CvProfile result = cvProfileService.updateProfile(1L, draft);
+        CvProfile result =
+                cvProfileService.updateProfile(1L, draft, EMAIL);
 
         CvProfileDraft savedDraft =
                 tools.jackson.databind.json.JsonMapper.builder()
@@ -103,6 +126,8 @@ class CvProfileServiceTest {
                 CvProfileDraft.ReviewStatus.PENDING,
                 savedDraft.reviewStatus()
         );
+
+        verify(repository).findByIdAndOwner_Id(1L, USER_ID);
     }
 
     @Test
@@ -111,16 +136,18 @@ class CvProfileServiceTest {
                 tools.jackson.databind.json.JsonMapper.builder().build();
 
         CvProfile existingProfile = new CvProfile(
-                mapper.writeValueAsString(draft)
+                mapper.writeValueAsString(draft),
+                owner
         );
 
-        when(repository.findById(1L))
+        when(repository.findByIdAndOwner_Id(1L, USER_ID))
                 .thenReturn(Optional.of(existingProfile));
 
         when(repository.save(any(CvProfile.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        CvProfile result = cvProfileService.confirmProfile(1L);
+        CvProfile result =
+                cvProfileService.confirmProfile(1L, EMAIL);
 
         CvProfileDraft confirmedDraft =
                 mapper.readValue(result.getProfileData(), CvProfileDraft.class);
@@ -133,12 +160,87 @@ class CvProfileServiceTest {
 
     @Test
     void getProfileShouldThrowExceptionWhenProfileDoesNotExist() {
-        when(repository.findById(99L))
+        when(repository.findByIdAndOwner_Id(99L, USER_ID))
                 .thenReturn(Optional.empty());
 
         assertThrows(
                 NoSuchElementException.class,
-                () -> cvProfileService.getProfile(99L)
+                () -> cvProfileService.getProfile(99L, EMAIL)
+        );
+    }
+
+    @Test
+    void getProfileShouldNotReturnProfileOwnedByAnotherUser() {
+        when(repository.findByIdAndOwner_Id(1L, USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                NoSuchElementException.class,
+                () -> cvProfileService.getProfile(1L, EMAIL)
+        );
+    }
+
+    @Test
+    void getConfirmedProfileShouldReturnConfirmedProfile() throws Exception {
+        CvProfileDraft confirmedDraft = new CvProfileDraft(
+                draft.personalInfo(),
+                draft.professionalSummary(),
+                draft.skills(),
+                draft.experiences(),
+                draft.trainings(),
+                draft.education(),
+                draft.certifications(),
+                draft.languages(),
+                CvProfileDraft.ReviewStatus.CONFIRMED
+        );
+
+        tools.jackson.databind.json.JsonMapper mapper =
+                tools.jackson.databind.json.JsonMapper.builder().build();
+
+        CvProfile profile = new CvProfile(
+                mapper.writeValueAsString(confirmedDraft),
+                owner
+        );
+
+        when(repository.findByIdAndOwner_Id(1L, USER_ID))
+                .thenReturn(Optional.of(profile));
+
+        CvProfileDraft result =
+                cvProfileService.getConfirmedProfile(1L, EMAIL);
+
+        assertEquals(
+                CvProfileDraft.ReviewStatus.CONFIRMED,
+                result.reviewStatus()
+        );
+    }
+
+    @Test
+    void getConfirmedProfileShouldRejectPendingProfile() throws Exception {
+        tools.jackson.databind.json.JsonMapper mapper =
+                tools.jackson.databind.json.JsonMapper.builder().build();
+
+        CvProfile profile = new CvProfile(
+                mapper.writeValueAsString(draft),
+                owner
+        );
+
+        when(repository.findByIdAndOwner_Id(1L, USER_ID))
+                .thenReturn(Optional.of(profile));
+
+        assertThrows(
+                CvProfileNotConfirmedException.class,
+                () -> cvProfileService.getConfirmedProfile(1L, EMAIL)
+        );
+    }
+
+    @Test
+    void getConfirmedProfileShouldRejectProfileOwnedByAnotherUser() {
+        when(repository.findByIdAndOwner_Id(99L, USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                NoSuchElementException.class,
+                () -> cvProfileService.getConfirmedProfile(99L, EMAIL)
         );
     }
 }

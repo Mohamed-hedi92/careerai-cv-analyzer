@@ -1,9 +1,11 @@
 
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.model.AppUser;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.model.CvProfileDraft;
 import com.moham.cv_analyzer.repository.CvProfileRepository;
+import com.moham.cv_analyzer.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -14,19 +16,26 @@ import java.util.NoSuchElementException;
 public class CvProfileService {
 
     private final CvProfileRepository repository;
+    private final UserRepository userRepository;
     private final JsonMapper jsonMapper;
 
-    public CvProfileService(CvProfileRepository repository) {
+    public CvProfileService(
+            CvProfileRepository repository,
+            UserRepository userRepository
+    ) {
         this.repository = repository;
+        this.userRepository = userRepository;
         this.jsonMapper = JsonMapper.builder().build();
     }
 
     @Transactional
-    public CvProfile saveProfile(CvProfileDraft draft) {
+    public CvProfile saveProfile(CvProfileDraft draft, String email) {
+        AppUser owner = findOwner(email);
+
         try {
             String profileJson = jsonMapper.writeValueAsString(draft);
 
-            CvProfile profile = new CvProfile(profileJson);
+            CvProfile profile = new CvProfile(profileJson, owner);
 
             return repository.save(profile);
 
@@ -38,12 +47,16 @@ public class CvProfileService {
     }
 
     @Transactional(readOnly = true)
-    public CvProfileDraft getProfile(Long id) {
+    public CvProfileDraft getProfile(Long id, String email) {
 
-        CvProfile profile = repository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException(
-                        "CV profile not found: " + id
-                ));
+        AppUser owner = findOwner(email);
+
+        CvProfile profile = repository.findByIdAndOwner_Id(
+                id,
+                owner.getId()
+        ).orElseThrow(() -> new NoSuchElementException(
+                "CV profile not found: " + id
+        ));
 
         try {
             return jsonMapper.readValue(
@@ -58,14 +71,32 @@ public class CvProfileService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public CvProfileDraft getConfirmedProfile(Long id, String email) {
+        CvProfileDraft profile = getProfile(id, email);
 
+        if (profile.reviewStatus() != CvProfileDraft.ReviewStatus.CONFIRMED) {
+            throw new CvProfileNotConfirmedException(
+                    "Please confirm your CV profile before generating a cover letter."
+            );
+        }
+
+        return profile;
+    }
     @Transactional
-    public CvProfile updateProfile(Long id, CvProfileDraft updatedDraft) {
+    public CvProfile updateProfile(
+            Long id,
+            CvProfileDraft updatedDraft,
+            String email
+    ) {
+        AppUser owner = findOwner(email);
 
-        CvProfile existingProfile = repository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException(
-                        "CV profile not found: " + id
-                ));
+        CvProfile existingProfile = repository.findByIdAndOwner_Id(
+                id,
+                owner.getId()
+        ).orElseThrow(() -> new NoSuchElementException(
+                "CV profile not found: " + id
+        ));
 
         try {
             CvProfileDraft pendingDraft = new CvProfileDraft(
@@ -94,12 +125,16 @@ public class CvProfileService {
     }
 
     @Transactional
-    public CvProfile confirmProfile(Long id) {
+    public CvProfile confirmProfile(Long id, String email) {
 
-        CvProfile existingProfile = repository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException(
-                        "CV profile not found: " + id
-                ));
+        AppUser owner = findOwner(email);
+
+        CvProfile existingProfile = repository.findByIdAndOwner_Id(
+                id,
+                owner.getId()
+        ).orElseThrow(() -> new NoSuchElementException(
+                "CV profile not found: " + id
+        ));
 
         try {
             CvProfileDraft draft = jsonMapper.readValue(
@@ -130,5 +165,12 @@ public class CvProfileService {
                     "Could not confirm the CV profile.", e
             );
         }
+    }
+
+    private AppUser findOwner(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new NoSuchElementException(
+                        "Authenticated user not found."
+                ));
     }
 }

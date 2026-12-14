@@ -1,0 +1,71 @@
+
+package com.moham.cv_analyzer.service;
+
+import com.moham.cv_analyzer.model.AppUser;
+import com.moham.cv_analyzer.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+@Service
+public class UserService {
+
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$");
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder
+    ) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Transactional
+    public AppUser register(String email, String password) {
+
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("E-Mail-Adresse ist erforderlich.");
+        }
+
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+
+        if (normalizedEmail.length() > 255
+                || !EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
+            throw new IllegalArgumentException(
+                    "Bitte gib eine gültige E-Mail-Adresse ein."
+            );
+        }
+
+        if (password == null || password.length() < 12) {
+            throw new IllegalArgumentException(
+                    "Das Passwort muss mindestens 12 Zeichen enthalten."
+            );
+        }
+
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException(
+                    "Das Passwort darf maximal 72 UTF-8-Bytes enthalten."
+            );
+        }
+
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException(
+                    "Diese E-Mail-Adresse ist bereits registriert."
+            );
+        }
+
+        String passwordHash = passwordEncoder.encode(password);
+
+        AppUser user = new AppUser(normalizedEmail, passwordHash);
+
+        return userRepository.save(user);
+    }
+}
