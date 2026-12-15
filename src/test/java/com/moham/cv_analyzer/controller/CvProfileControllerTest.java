@@ -1,6 +1,7 @@
 
 package com.moham.cv_analyzer.controller;
 
+import com.moham.cv_analyzer.dto.CvProfileSummary;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.model.CvProfileDraft;
 import com.moham.cv_analyzer.service.CvProfileExtractionService;
@@ -175,5 +176,44 @@ class CvProfileControllerTest {
 
         verify(cvProfileService).confirmProfile(1L, EMAIL);
         verify(cvProfileService).getProfile(1L, EMAIL);
+    }
+
+    @Test
+    void listProfilesShouldReturnSummaries() throws Exception {
+        when(cvProfileService.listProfiles(EMAIL)).thenReturn(List.of(
+                new CvProfileSummary(
+                        8L,
+                        Instant.parse("2026-12-15T10:00:00Z"),
+                        "Max Muster",
+                        CvProfileDraft.ReviewStatus.CONFIRMED
+                )
+        ));
+
+        mockMvc.perform(get("/api/cv-profiles"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(8))
+                .andExpect(jsonPath("$[0].fullName").value("Max Muster"))
+                .andExpect(jsonPath("$[0].reviewStatus").value("CONFIRMED"))
+                .andExpect(jsonPath("$[0].profileData").doesNotExist());
+
+        verify(cvProfileService).listProfiles(EMAIL);
+    }
+
+    @Test
+    void deleteProfileShouldReturn204() throws Exception {
+        mockMvc.perform(delete("/api/cv-profiles/5"))
+                .andExpect(status().isNoContent());
+
+        verify(cvProfileService).deleteProfile(5L, EMAIL);
+    }
+
+    @Test
+    void deleteProfileShouldReturn404ForMissingOrForeignProfile() throws Exception {
+        doThrow(new NoSuchElementException("CV profile not found: 99"))
+                .when(cvProfileService).deleteProfile(99L, EMAIL);
+
+        mockMvc.perform(delete("/api/cv-profiles/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("CV profile not found."));
     }
 }
