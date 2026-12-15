@@ -164,15 +164,18 @@ public class CoverLetterService {
     private final RestClient restClient;
     private final JsonMapper jsonMapper;
     private final String model;
+    private final int maxCompletionTokens;
 
     public CoverLetterService(
             CvProfileService cvProfileService,
             @Value("${llm.api-key}") String apiKey,
             @Value("${llm.base-url}") String baseUrl,
-            @Value("${llm.model}") String model
+            @Value("${llm.model}") String model,
+            @Value("${llm.max-completion-tokens.cover-letter:4096}") int maxCompletionTokens
     ) {
         this.cvProfileService = cvProfileService;
         this.model = model;
+        this.maxCompletionTokens = maxCompletionTokens;
         this.jsonMapper = JsonMapper.builder().build();
 
         this.restClient = RestClient.builder()
@@ -230,6 +233,7 @@ public class CoverLetterService {
             Map<String, Object> request = Map.of(
                     "model", model,
                     "temperature", 0.3,
+                    "max_completion_tokens", maxCompletionTokens,
                     "messages", List.of(
                             Map.of(
                                     "role", "system",

@@ -129,13 +129,16 @@ public class CvProfileExtractionService {
     private final RestClient restClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final String model;
+    private final int maxCompletionTokens;
 
     public CvProfileExtractionService(
             @Value("${llm.api-key}") String apiKey,
             @Value("${llm.base-url}") String baseUrl,
-            @Value("${llm.model}") String model) {
+            @Value("${llm.model}") String model,
+            @Value("${llm.max-completion-tokens.extraction:8192}") int maxCompletionTokens) {
 
         this.model = model;
+        this.maxCompletionTokens = maxCompletionTokens;
 
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
@@ -167,6 +170,7 @@ public class CvProfileExtractionService {
         Map<String, Object> request = Map.of(
                 "model", model,
                 "temperature", 0.0,
+                "max_completion_tokens", maxCompletionTokens,
                 "response_format", Map.of("type", "json_object"),
                 "messages", List.of(
                         Map.of("role", "system", "content", EXTRACTION_PROMPT),

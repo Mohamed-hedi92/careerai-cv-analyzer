@@ -23,7 +23,8 @@ class CoverLetterServiceTest {
                 cvProfileService,
                 "test-api-key",
                 "https://example.com/v1",
-                "test-model"
+                "test-model",
+                4096
         );
     }
 
