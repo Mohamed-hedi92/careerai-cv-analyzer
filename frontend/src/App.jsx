@@ -140,7 +140,7 @@ export default function App() {
         if (active) {
           setUser(data);
         }
-      } catch (err) {
+      } catch {
         if (active) {
           setUser(null);
         }
