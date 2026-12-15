@@ -55,13 +55,16 @@ public class LlmAnalysisService {
     private final RestClient restClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final String model;
+    private final int maxCompletionTokens;
 
     private final Map<String, AnalysisResult> cache = new ConcurrentHashMap<>();
 
     public LlmAnalysisService(@Value("${llm.api-key}") String apiKey,
                               @Value("${llm.base-url}") String baseUrl,
-                              @Value("${llm.model}") String model) {
+                              @Value("${llm.model}") String model,
+                              @Value("${llm.max-completion-tokens.analysis:4096}") int maxCompletionTokens) {
         this.model = model;
+        this.maxCompletionTokens = maxCompletionTokens;
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
@@ -156,6 +159,7 @@ public class LlmAnalysisService {
         Map<String, Object> request = Map.of(
                 "model", model,
                 "temperature", 0.0,
+                "max_completion_tokens", maxCompletionTokens,
                 "response_format", Map.of("type", "json_object"),
                 "messages", List.of(
                         Map.of("role", "system", "content", SYSTEM_PROMPT),

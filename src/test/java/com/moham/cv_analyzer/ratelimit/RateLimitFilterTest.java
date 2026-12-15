@@ -1,0 +1,128 @@
+package com.moham.cv_analyzer.ratelimit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.time.Clock;
+import java.time.Duration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RateLimitFilterTest {
+
+    private final RateLimitFilter filter = new RateLimitFilter(
+            new TokenBucketRateLimiter(2, Duration.ofMinutes(60), Clock.systemUTC(), 100),
+            new TokenBucketRateLimiter(2, Duration.ofMinutes(15), Clock.systemUTC(), 100)
+    );
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void llmEndpointIsLimitedPerUserAndAnswers429WithRetryAfter() throws Exception {
+        authenticateAs("alice@example.com");
+
+        assertPassed(post("/api/analysis", "10.0.0.1"));
+        assertPassed(post("/api/cv-profiles/extract", "10.0.0.1"));
+
+        MockHttpServletResponse rejected = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(post("/api/cover-letters/generate", "10.0.0.1"), rejected, chain);
+
+        assertNull(chain.getRequest(), "a rejected request must not reach the controller");
+        assertEquals(429, rejected.getStatus());
+        assertNotNull(rejected.getHeader("Retry-After"));
+        assertTrue(Long.parseLong(rejected.getHeader("Retry-After")) > 0);
+        assertTrue(rejected.getContentType().startsWith("application/json"));
+        assertTrue(rejected.getContentAsString().contains("\"error\""));
+    }
+
+    @Test
+    void llmLimitIsPerUserNotPerIp() throws Exception {
+        authenticateAs("alice@example.com");
+        assertPassed(post("/api/analysis", "10.0.0.1"));
+        assertPassed(post("/api/analysis", "10.0.0.1"));
+        assertRejected(post("/api/analysis", "10.0.0.1"));
+
+        authenticateAs("bob@example.com");
+        assertPassed(post("/api/analysis", "10.0.0.1"));
+    }
+
+    @Test
+    void unauthenticatedLlmCallsAreNotCountedHere() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
+                "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+
+        for (int i = 0; i < 5; i++) {
+            assertPassed(post("/api/analysis", "10.0.0.1"));
+        }
+    }
+
+    @Test
+    void loginIsLimitedPerIp() throws Exception {
+        assertPassed(post("/api/auth/login", "10.0.0.1"));
+        assertPassed(post("/api/auth/register", "10.0.0.1"));
+        assertRejected(post("/api/auth/login", "10.0.0.1"));
+
+        assertPassed(post("/api/auth/login", "10.0.0.2"));
+    }
+
+    @Test
+    void otherMethodsAndPathsAreNotLimited() throws Exception {
+        authenticateAs("alice@example.com");
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest get = new MockHttpServletRequest("GET", "/api/cv-profiles/1");
+            get.setRemoteAddr("10.0.0.1");
+            assertPassed(get);
+            assertPassed(post("/api/auth/logout", "10.0.0.1"));
+        }
+    }
+
+    @Test
+    void trailingSlashDoesNotBypassTheLimit() throws Exception {
+        authenticateAs("alice@example.com");
+        assertPassed(post("/api/analysis/", "10.0.0.1"));
+        assertPassed(post("/api/analysis", "10.0.0.1"));
+        assertRejected(post("/api/analysis/", "10.0.0.1"));
+    }
+
+    private static MockHttpServletRequest post(String uri, String remoteAddr) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
+        request.setRemoteAddr(remoteAddr);
+        return request;
+    }
+
+    private static void authenticateAs(String email) {
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(
+                        email, null, AuthorityUtils.createAuthorityList("ROLE_USER")));
+    }
+
+    private void assertPassed(MockHttpServletRequest request) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(request, response, chain);
+        assertNotNull(chain.getRequest(), "request should reach the controller: " + request.getRequestURI());
+        assertEquals(200, response.getStatus());
+    }
+
+    private void assertRejected(MockHttpServletRequest request) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(request, response, chain);
+        assertNull(chain.getRequest(), "request should be blocked: " + request.getRequestURI());
+        assertEquals(429, response.getStatus());
+    }
+}

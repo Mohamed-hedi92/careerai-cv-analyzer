@@ -1,0 +1,37 @@
+package com.moham.cv_analyzer.ratelimit;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
+import java.time.Duration;
+
+/**
+ * Limits are set in application.properties ({@code app.rate-limit.*}).
+ * The defaults below apply when a property is missing.
+ */
+@Configuration
+public class RateLimitConfig {
+
+    /** Upper bound of distinct users or IPs kept in memory per limiter. */
+    private static final int MAX_TRACKED_KEYS = 10_000;
+
+    @Bean
+    public TokenBucketRateLimiter llmRateLimiter(
+            @Value("${app.rate-limit.llm.requests:20}") int requests,
+            @Value("${app.rate-limit.llm.period-minutes:60}") long periodMinutes
+    ) {
+        return new TokenBucketRateLimiter(
+                requests, Duration.ofMinutes(periodMinutes), Clock.systemUTC(), MAX_TRACKED_KEYS);
+    }
+
+    @Bean
+    public TokenBucketRateLimiter authRateLimiter(
+            @Value("${app.rate-limit.auth.requests:10}") int requests,
+            @Value("${app.rate-limit.auth.period-minutes:15}") long periodMinutes
+    ) {
+        return new TokenBucketRateLimiter(
+                requests, Duration.ofMinutes(periodMinutes), Clock.systemUTC(), MAX_TRACKED_KEYS);
+    }
+}

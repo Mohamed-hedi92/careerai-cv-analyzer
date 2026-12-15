@@ -1,7 +1,10 @@
 
 package com.moham.cv_analyzer.config;
 
+import com.moham.cv_analyzer.ratelimit.RateLimitFilter;
+import com.moham.cv_analyzer.ratelimit.TokenBucketRateLimiter;
 import com.moham.cv_analyzer.service.CustomUserDetailsService;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -12,6 +15,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -34,10 +38,18 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            SecurityContextRepository securityContextRepository
+            SecurityContextRepository securityContextRepository,
+            @Qualifier("llmRateLimiter") TokenBucketRateLimiter llmRateLimiter,
+            @Qualifier("authRateLimiter") TokenBucketRateLimiter authRateLimiter
     ) throws Exception {
 
         http
+                // After authorization: the user is known, and unauthenticated
+                // calls to protected endpoints are already rejected.
+                .addFilterAfter(
+                        new RateLimitFilter(llmRateLimiter, authRateLimiter),
+                        AuthorizationFilter.class
+                )
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
                 .csrf(csrf -> csrf
