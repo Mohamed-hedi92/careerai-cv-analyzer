@@ -7,6 +7,7 @@ import { apiFetch } from './api';
 const API_URL = 'http://localhost:8080/api/analysis';
 const PROFILE_API_URL = 'http://localhost:8080/api/cv-profiles';
 const AUTH_API_URL = 'http://localhost:8080/api/auth';
+const COVER_LETTER_API_URL = 'http://localhost:8080/api/cover-letters';
 
 const modules = [
   {
@@ -29,9 +30,9 @@ const modules = [
     id: 'cover-letter',
     icon: '✉',
     title: 'Cover Letter Generator',
-    description: 'Individuelle Anschreiben erstellen.',
-    status: 'Geplant',
-    available: false,
+    description: 'Individuelle Anschreiben aus deinem bestätigten Profil erstellen.',
+    status: 'Verfügbar',
+    available: true,
   },
   {
     id: 'interview',
@@ -42,6 +43,30 @@ const modules = [
     available: false,
   },
 ];
+
+const COVER_LETTER_MAX_JOB_AD_LENGTH = 10000;
+
+const REVIEW_STATUS_LABELS = {
+  PENDING: 'Prüfung ausstehend',
+  CONFIRMED: 'Bestätigt',
+};
+
+// Liest eine Fehlermeldung aus der Antwort, egal ob das Backend JSON
+// ({ error } / { message } / { detail }) oder reinen Text schickt.
+async function readErrorMessage(response, fallback) {
+  const text = await response.text().catch(() => '');
+
+  if (!text) {
+    return fallback;
+  }
+
+  try {
+    const data = JSON.parse(text);
+    return data.error || data.message || data.detail || fallback;
+  } catch {
+    return text;
+  }
+}
 
 function validatePersonalInfo(personalInfo = {}) {
   const errors = {};
@@ -112,6 +137,17 @@ export default function App() {
   const [profileDraft, setProfileDraft] = useState(null);
   const [editingPersonalInfo, setEditingPersonalInfo] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [profileConfirming, setProfileConfirming] = useState(false);
+
+  // Cover Letter
+  const [coverJobAd, setCoverJobAd] = useState('');
+  const [coverLanguage, setCoverLanguage] = useState('de');
+  const [coverLetter, setCoverLetter] = useState('');
+  const [coverLoading, setCoverLoading] = useState(false);
+  const [coverError, setCoverError] = useState('');
+  const [coverCopied, setCoverCopied] = useState(false);
+
+  const profileConfirmed = profileData?.reviewStatus === 'CONFIRMED';
 
   const personalInfoErrors = editingPersonalInfo
     ? validatePersonalInfo(profileDraft?.personalInfo || {})
@@ -196,6 +232,12 @@ export default function App() {
       setProfileId(null);
       setProfileError('');
       setEditingPersonalInfo(false);
+
+      setCoverJobAd('');
+      setCoverLanguage('de');
+      setCoverLetter('');
+      setCoverError('');
+      setCoverCopied(false);
     } catch (err) {
       setLogoutError(
         err.message || 'Beim Abmelden ist ein Fehler aufgetreten.'
@@ -292,6 +334,10 @@ export default function App() {
       setProfileId(data.id);
       setProfileData(data.profile);
       setProfileDraft(data.profile);
+
+      // Ein neues Profil gehört zu einem anderen Lebenslauf.
+      setCoverLetter('');
+      setCoverError('');
     } catch (err) {
       setProfileError(
         err.message || 'Beim Extrahieren ist ein Fehler aufgetreten.'
@@ -386,6 +432,106 @@ export default function App() {
     }
   }
 
+  // Profil nach der Prüfung bestätigen. Erst dann sind Anschreiben möglich.
+  async function confirmProfile() {
+    if (!profileId) {
+      setProfileError('Das Profil konnte nicht gefunden werden.');
+      return;
+    }
+
+    setProfileConfirming(true);
+    setProfileError('');
+
+    try {
+      const res = await apiFetch(`${PROFILE_API_URL}/${profileId}/confirm`, {
+        method: 'PATCH',
+      });
+
+      if (!res.ok) {
+        throw new Error(
+          await readErrorMessage(res, 'Profil konnte nicht bestätigt werden.')
+        );
+      }
+
+      const data = await res.json();
+      setProfileData(data.profile);
+      setProfileDraft(data.profile);
+    } catch (err) {
+      setProfileError(
+        err.message || 'Beim Bestätigen ist ein Fehler aufgetreten.'
+      );
+    } finally {
+      setProfileConfirming(false);
+    }
+  }
+
+  // Anschreiben aus dem bestätigten Profil und der Stellenanzeige erzeugen
+  async function generateCoverLetter(e) {
+    e.preventDefault();
+
+    setCoverError('');
+    setCoverCopied(false);
+
+    if (!profileId || !profileConfirmed) {
+      setCoverError('Bitte bestätige zuerst dein CV-Profil.');
+      return;
+    }
+
+    const jobAdvertisement = coverJobAd.trim();
+
+    if (!jobAdvertisement) {
+      setCoverError('Bitte füge die Stellenanzeige ein.');
+      return;
+    }
+
+    if (jobAdvertisement.length > COVER_LETTER_MAX_JOB_AD_LENGTH) {
+      setCoverError(
+        `Die Stellenanzeige darf höchstens ${COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString('de-DE')} Zeichen lang sein.`
+      );
+      return;
+    }
+
+    setCoverLoading(true);
+
+    try {
+      const res = await apiFetch(`${COVER_LETTER_API_URL}/generate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          cvProfileId: profileId,
+          jobAdvertisement,
+          language: coverLanguage,
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(
+          await readErrorMessage(res, 'Das Anschreiben konnte nicht erstellt werden.')
+        );
+      }
+
+      const data = await res.json();
+      setCoverLetter(data.coverLetter || '');
+    } catch (err) {
+      setCoverError(
+        err.message || 'Beim Erstellen ist ein Fehler aufgetreten.'
+      );
+    } finally {
+      setCoverLoading(false);
+    }
+  }
+
+  async function copyCoverLetter() {
+    try {
+      await navigator.clipboard.writeText(coverLetter);
+      setCoverCopied(true);
+    } catch {
+      setCoverError('Kopieren ist in diesem Browser nicht möglich. Markiere den Text bitte von Hand.');
+    }
+  }
+
   function openAnalyzer() {
     setActivePage('analyzer');
   }
@@ -451,12 +597,22 @@ export default function App() {
             <span className="nav-icon">◤</span>
             Mein CV-Profil
           </button>
+
+          <button
+            className={`nav-item ${
+              activePage === 'cover-letter' ? 'active' : ''
+            }`}
+            onClick={() => setActivePage('cover-letter')}
+          >
+            <span className="nav-icon">✉</span>
+            Anschreiben
+          </button>
         </div>
 
         <div className="sidebar-section">
           <p className="sidebar-label">WEITERE MODULE</p>
 
-          {modules.slice(1).map((module) => (
+          {modules.filter((module) => !module.available).map((module) => (
             <div className="nav-item disabled" key={module.id}>
               <span className="nav-icon">{module.icon}</span>
               {module.title}
@@ -489,6 +645,7 @@ export default function App() {
               {activePage === 'dashboard' && 'Dashboard'}
               {activePage === 'analyzer' && 'CV Analyzer'}
               {activePage === 'profile' && 'Mein CV-Profil'}
+              {activePage === 'cover-letter' && 'Anschreiben'}
             </strong>
           </div>
 
@@ -844,8 +1001,13 @@ export default function App() {
 
                     <p>
                       <strong>Status:</strong>{' '}
-                      <span className="module-status planned">
-                        {profileData.reviewStatus}
+                      <span
+                        className={`module-status ${
+                          profileConfirmed ? 'available' : 'planned'
+                        }`}
+                      >
+                        {REVIEW_STATUS_LABELS[profileData.reviewStatus] ||
+                          profileData.reviewStatus}
                       </span>
                     </p>
 
@@ -1152,24 +1314,243 @@ export default function App() {
 
                   </div>
 
-                  <div className="info-section">
-                    <div className="info-icon">i</div>
+                  {profileConfirmed ? (
+                    <div className="info-section confirm-section confirmed">
+                      <div className="info-icon">✓</div>
 
-                    <div>
-                      <h3>Dein Profil muss noch geprüft werden</h3>
+                      <div>
+                        <h3>Profil bestätigt</h3>
 
-                      <p>
-                        Die KI hat einen ersten Entwurf erstellt.
-                        Prüfe alle Angaben sorgfältig. Die persönlichen
-                        Informationen kannst du bereits bearbeiten und
-                        speichern. Weitere Profilbereiche folgen schrittweise.
-                      </p>
+                        <p>
+                          Du hast die Angaben geprüft. Anschreiben werden
+                          ausschließlich aus diesem Profil erstellt. Wenn du
+                          etwas änderst, musst du das Profil erneut bestätigen.
+                        </p>
+
+                        <button
+                          type="button"
+                          className="primary-button confirm-action"
+                          onClick={() => setActivePage('cover-letter')}
+                        >
+                          Anschreiben erstellen <span>→</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="info-section confirm-section">
+                      <div className="info-icon">i</div>
+
+                      <div>
+                        <h3>Prüfe dein Profil und bestätige es</h3>
+
+                        <p>
+                          Die KI hat einen ersten Entwurf erstellt. Prüfe alle
+                          Angaben sorgfältig. Anschreiben werden nur aus einem
+                          bestätigten Profil erstellt, damit sie keine
+                          falschen Angaben über dich enthalten.
+                        </p>
+
+                        <button
+                          type="button"
+                          className="primary-button confirm-action"
+                          onClick={confirmProfile}
+                          disabled={profileConfirming || editingPersonalInfo}
+                        >
+                          {profileConfirming
+                            ? 'Wird bestätigt ...'
+                            : 'Angaben geprüft – Profil bestätigen'}
+                        </button>
+
+                        {editingPersonalInfo && (
+                          <p className="confirm-hint">
+                            Speichere oder verwirf zuerst deine Änderungen.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                 </section>
               )}
 
+            </>
+          )}
+
+          {/* Cover Letter */}
+          {activePage === 'cover-letter' && (
+            <>
+              <section className="welcome-section">
+                <div>
+                  <p className="eyebrow">MODUL 03</p>
+
+                  <h1>Anschreiben</h1>
+
+                  <p>
+                    Erstelle ein individuelles Anschreiben aus deinem
+                    bestätigten CV-Profil und einer Stellenanzeige.
+                  </p>
+                </div>
+              </section>
+
+              {!profileId && (
+                <div className="info-section cover-prerequisite">
+                  <div className="info-icon">i</div>
+
+                  <div>
+                    <h3>Noch kein CV-Profil</h3>
+
+                    <p>
+                      Lade zuerst deinen Lebenslauf hoch, prüfe das
+                      extrahierte Profil und bestätige es.
+                    </p>
+
+                    <button
+                      type="button"
+                      className="module-link"
+                      onClick={() => setActivePage('profile')}
+                    >
+                      Zu meinem CV-Profil →
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {profileId && !profileConfirmed && (
+                <div className="info-section cover-prerequisite">
+                  <div className="info-icon">!</div>
+
+                  <div>
+                    <h3>Profil noch nicht bestätigt</h3>
+
+                    <p>
+                      Anschreiben werden nur aus einem bestätigten Profil
+                      erstellt. Prüfe deine Angaben und bestätige das Profil.
+                    </p>
+
+                    <button
+                      type="button"
+                      className="module-link"
+                      onClick={() => setActivePage('profile')}
+                    >
+                      Profil prüfen und bestätigen →
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {profileId && profileConfirmed && (
+                <form
+                  onSubmit={generateCoverLetter}
+                  className="card analyzer-form"
+                >
+                  <p className="cover-profile-line">
+                    <strong>Profil:</strong>{' '}
+                    {profileData?.personalInfo?.fullName || `#${profileId}`}{' '}
+                    <span className="module-status available">
+                      {REVIEW_STATUS_LABELS.CONFIRMED}
+                    </span>
+                  </p>
+
+                  <label className="label">
+                    Stellenanzeige
+
+                    <textarea
+                      rows={10}
+                      value={coverJobAd}
+                      onChange={(e) => setCoverJobAd(e.target.value)}
+                      maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
+                      placeholder="Füge hier den vollständigen Text der Stellenanzeige ein..."
+                      className="textarea"
+                    />
+
+                    <span className="char-counter">
+                      {coverJobAd.length.toLocaleString('de-DE')} /{' '}
+                      {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString('de-DE')} Zeichen
+                    </span>
+                  </label>
+
+                  <fieldset className="language-choice">
+                    <legend>Sprache des Anschreibens</legend>
+
+                    <label>
+                      <input
+                        type="radio"
+                        name="cover-language"
+                        value="de"
+                        checked={coverLanguage === 'de'}
+                        onChange={() => setCoverLanguage('de')}
+                      />
+                      Deutsch
+                    </label>
+
+                    <label>
+                      <input
+                        type="radio"
+                        name="cover-language"
+                        value="en"
+                        checked={coverLanguage === 'en'}
+                        onChange={() => setCoverLanguage('en')}
+                      />
+                      Englisch
+                    </label>
+                  </fieldset>
+
+                  <button
+                    type="submit"
+                    disabled={coverLoading}
+                    className="primary-button"
+                  >
+                    {coverLoading
+                      ? 'Anschreiben wird erstellt ...'
+                      : 'Anschreiben erstellen →'}
+                  </button>
+                </form>
+              )}
+
+              {coverError && <p className="error">{coverError}</p>}
+
+              {coverLetter && (
+                <section className="results">
+                  <div className="card">
+                    <div className="profile-section-heading">
+                      <h2>Dein Anschreiben</h2>
+
+                      <button
+                        type="button"
+                        className="module-link"
+                        onClick={copyCoverLetter}
+                      >
+                        {coverCopied ? 'Kopiert ✓' : 'Text kopieren'}
+                      </button>
+                    </div>
+
+                    <textarea
+                      className="textarea cover-letter-output"
+                      rows={20}
+                      value={coverLetter}
+                      onChange={(e) => {
+                        setCoverLetter(e.target.value);
+                        setCoverCopied(false);
+                      }}
+                      aria-label="Erstelltes Anschreiben"
+                    />
+                  </div>
+
+                  <div className="info-section">
+                    <div className="info-icon">i</div>
+
+                    <div>
+                      <h3>Vor dem Versenden prüfen</h3>
+
+                      <p>
+                        Der Text ist ein KI-Entwurf auf Basis deines Profils.
+                        Lies ihn vollständig, passe ihn an und ergänze
+                        Empfänger und Datum selbst.
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              )}
             </>
           )}
 

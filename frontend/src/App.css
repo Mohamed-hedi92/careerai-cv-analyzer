@@ -576,41 +576,132 @@
   .primary-button {
     width: 100%;
   }
+}
 
-  .profile-section-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin: 24px 0 16px;
-  }
+/* ===== Profile sections and form errors (all screen sizes) ===== */
 
-  .profile-section-heading h3 {
-    margin: 0;
-  }
+.profile-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0 16px;
+}
 
-  .profile-section-heading .module-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 9px 16px;
-    background: var(--primary);
-    color: white;
-    border: none;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-  }
+.profile-section-heading h3 {
+  margin: 0;
+}
 
-  .profile-section-heading .module-link:hover {
-    opacity: 0.85;
-  }
+.profile-section-heading .module-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  background: var(--primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
 
-  .field-error {
-    display: block;
-    color: #dc2626;
-    font-size: 12px;
-    margin-top: 5px;
-  }
+.profile-section-heading .module-link:hover {
+  opacity: 0.85;
+}
+
+.field-error {
+  display: block;
+  color: #dc2626;
+  font-size: 12px;
+  margin-top: 5px;
+}
+
+/* ===== Profile confirmation ===== */
+
+.confirm-section {
+  margin-top: 18px;
+}
+
+.confirm-section.confirmed {
+  background: #e7f6ef;
+  border-color: #bfe6d3;
+}
+
+.confirm-section.confirmed .info-icon {
+  background: #c9eedc;
+  color: var(--success);
+}
+
+.confirm-action {
+  margin-top: 14px;
+}
+
+.confirm-hint {
+  margin-top: 8px !important;
+  font-size: 12px;
+}
+
+/* ===== Cover letter ===== */
+
+.cover-prerequisite {
+  max-width: 850px;
+  margin-bottom: 18px;
+}
+
+.cover-prerequisite .module-link {
+  margin-top: 10px;
+}
+
+.cover-profile-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-bottom: 20px;
+}
+
+.char-counter {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.language-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  border: none;
+  padding: 0;
+  margin: 0 0 22px;
+  font-size: 13px;
+}
+
+.language-choice legend {
+  width: 100%;
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+
+.language-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.cover-letter-output {
+  min-height: 420px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+/* Heading next to an action button: remove the card's heading margins. */
+.card .profile-section-heading h2,
+.card .profile-section-heading h3 {
+  margin: 0;
 }
