@@ -1,6 +1,7 @@
 package com.moham.cv_analyzer.db;
 
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -20,10 +21,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+/**
+ * Runs the migration scenarios on real PostgreSQL 17 (same major version as
+ * compose.yaml).
+ *
+ * <p>Locally the class is skipped when Docker is unavailable. In CI (env
+ * {@code CI=true}, set by GitHub Actions) or with {@code -Drequire.docker=true}
+ * it always runs, so a missing Docker daemon fails the build instead of
+ * producing a green run that never touched PostgreSQL 17.
+ */
 @EnabledIf("dockerAvailable")
 class Postgres17FlywayMigrationTest {
 
     static boolean dockerAvailable() {
+        if (Boolean.getBoolean("require.docker") || "true".equalsIgnoreCase(System.getenv("CI"))) {
+            return true;
+        }
         try {
             return DockerClientFactory.instance().isDockerAvailable();
         } catch (Throwable ignored) {
@@ -224,6 +237,76 @@ class Postgres17FlywayMigrationTest {
                 assertEquals(jsonBefore, FlywayTestSupport.singleProfileData(connection));
                 assertEquals(ownerBefore, FlywayTestSupport.singleProfileOwnerId(connection));
                 assertEquals(1, FlywayTestSupport.countOwnedByUserOne(connection));
+            }
+        }
+    }
+
+    @Test
+    void containerReallyRunsPostgres17() throws Exception {
+        try (PostgreSQLContainer<?> postgres = postgres17()) {
+            postgres.start();
+            DataSource dataSource = dataSource(postgres);
+
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement();
+                 var version = statement.executeQuery("SHOW server_version_num")) {
+                assertTrue(version.next());
+                int versionNumber = Integer.parseInt(version.getString(1));
+                assertEquals(17, versionNumber / 10000,
+                        "Expected PostgreSQL 17, got server_version_num " + versionNumber);
+            }
+        }
+    }
+
+    @Test
+    void danglingOwnerReferencesFailClosedWithoutChangingData() throws Exception {
+        try (PostgreSQLContainer<?> postgres = postgres17()) {
+            postgres.start();
+            DataSource dataSource = dataSource(postgres);
+            FlywayTestSupport.seedLegacySchemaWithDanglingOwner(dataSource);
+
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flyway(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.versionApplied(connection, "2"));
+                assertEquals(3, FlywayTestSupport.countProfiles(connection));
+                assertEquals(1, FlywayTestSupport.countProfilesWithOwner(connection, 999));
+                assertEquals(1, FlywayTestSupport.countUnownedProfiles(connection));
+            }
+        }
+    }
+
+    @Test
+    void productionConfigRefusesToBaselineAnExistingSchemaAutomatically() throws Exception {
+        try (PostgreSQLContainer<?> postgres = postgres17()) {
+            postgres.start();
+            DataSource dataSource = dataSource(postgres);
+            FlywayTestSupport.seedLegacyUnownedSchema(dataSource);
+
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flywayLikeProduction(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.tableExists(connection, "flyway_schema_history"));
+                assertEquals(1, FlywayTestSupport.countProfiles(connection));
+            }
+        }
+    }
+
+    @Test
+    void notValidForeignKeyIsRejectedByVerification() throws Exception {
+        try (PostgreSQLContainer<?> postgres = postgres17()) {
+            postgres.start();
+            DataSource dataSource = dataSource(postgres);
+            FlywayTestSupport.seedOwnedSchemaWithNotValidForeignKey(dataSource);
+
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flyway(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.versionApplied(connection, "4"));
+                assertEquals(1, FlywayTestSupport.countProfilesWithOwner(connection, 999));
             }
         }
     }

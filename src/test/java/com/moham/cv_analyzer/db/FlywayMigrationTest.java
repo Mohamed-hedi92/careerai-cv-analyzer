@@ -2,6 +2,7 @@ package com.moham.cv_analyzer.db;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.junit.jupiter.api.Test;
 
@@ -218,6 +219,113 @@ class FlywayMigrationTest {
             try (Connection connection = dataSource.getConnection()) {
                 assertEquals(afterFirst, FlywayTestSupport.countProfiles(connection));
                 assertEquals(3, appliedVersions(connection));
+            }
+        }
+    }
+
+    @Test
+    void productionConfigRefusesToBaselineAnExistingSchemaAutomatically() throws Exception {
+        try (EmbeddedPostgres postgres = EmbeddedPostgres.start()) {
+            DataSource dataSource = postgres.getPostgresDatabase();
+            FlywayTestSupport.seedLegacyUnownedSchema(dataSource);
+
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flywayLikeProduction(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.tableExists(connection, "flyway_schema_history"));
+                assertFalse(FlywayTestSupport.columnExists(connection, "cv_profiles", "owner_id"));
+                assertEquals(1, FlywayTestSupport.countProfiles(connection));
+                assertEquals(1, FlywayTestSupport.countUsers(connection));
+            }
+        }
+    }
+
+    @Test
+    void danglingOwnerReferencesFailClosedWithoutChangingData() throws Exception {
+        try (EmbeddedPostgres postgres = EmbeddedPostgres.start()) {
+            DataSource dataSource = postgres.getPostgresDatabase();
+            FlywayTestSupport.seedLegacySchemaWithDanglingOwner(dataSource);
+
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flyway(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.versionApplied(connection, "2"));
+                assertFalse(FlywayTestSupport.constraintExists(connection, "fk_cv_profiles_owner"));
+                assertEquals(3, FlywayTestSupport.countProfiles(connection));
+                assertEquals(1, FlywayTestSupport.countUsers(connection));
+                assertEquals(1, FlywayTestSupport.countProfilesWithOwner(connection, 1));
+                assertEquals(1, FlywayTestSupport.countProfilesWithOwner(connection, 999));
+                assertEquals(1, FlywayTestSupport.countUnownedProfiles(connection));
+            }
+        }
+    }
+
+    @Test
+    void schemaFromBeforeAuthenticationFailsClosedWithoutChangingData() throws Exception {
+        try (EmbeddedPostgres postgres = EmbeddedPostgres.start()) {
+            DataSource dataSource = postgres.getPostgresDatabase();
+            FlywayTestSupport.seedProfilesWithoutUsersTable(dataSource);
+
+            // Baseline marks V1 as applied, so app_users is never created and
+            // the V2 foreign key cannot be added.
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flyway(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.versionApplied(connection, "2"));
+                assertFalse(FlywayTestSupport.tableExists(connection, "app_users"));
+                assertFalse(FlywayTestSupport.columnExists(connection, "cv_profiles", "owner_id"));
+                assertEquals(1, FlywayTestSupport.countProfiles(connection));
+            }
+        }
+    }
+
+    @Test
+    void notValidForeignKeyIsRejectedByVerificationWithoutChangingData() throws Exception {
+        try (EmbeddedPostgres postgres = EmbeddedPostgres.start()) {
+            DataSource dataSource = postgres.getPostgresDatabase();
+            FlywayTestSupport.seedOwnedSchemaWithNotValidForeignKey(dataSource);
+
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flyway(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.versionApplied(connection, "4"));
+                assertEquals(2, FlywayTestSupport.countProfiles(connection));
+                assertEquals(1, FlywayTestSupport.countProfilesWithOwner(connection, 1));
+                assertEquals(1, FlywayTestSupport.countProfilesWithOwner(connection, 999));
+            }
+        }
+    }
+
+    @Test
+    void foreignKeyToAnotherTableIsRejectedByVerificationWithoutChangingData() throws Exception {
+        try (EmbeddedPostgres postgres = EmbeddedPostgres.start()) {
+            DataSource dataSource = postgres.getPostgresDatabase();
+            FlywayTestSupport.seedOwnedSchemaWithForeignKeyToOtherTable(dataSource);
+
+            assertThrows(FlywayException.class,
+                    () -> FlywayTestSupport.flyway(dataSource).migrate());
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertFalse(FlywayTestSupport.versionApplied(connection, "4"));
+                assertFalse(FlywayTestSupport.constraintExists(connection, "fk_cv_profiles_owner"));
+                assertEquals(1, FlywayTestSupport.countProfiles(connection));
+                assertEquals(1, FlywayTestSupport.countProfilesWithOwner(connection, 42));
+            }
+        }
+    }
+
+    @Test
+    void freshDatabaseAppliesVerificationMigration() throws Exception {
+        try (EmbeddedPostgres postgres = EmbeddedPostgres.start()) {
+            DataSource dataSource = postgres.getPostgresDatabase();
+            FlywayTestSupport.flyway(dataSource).migrate();
+
+            try (Connection connection = dataSource.getConnection()) {
+                assertTrue(FlywayTestSupport.versionApplied(connection, "4"));
             }
         }
     }

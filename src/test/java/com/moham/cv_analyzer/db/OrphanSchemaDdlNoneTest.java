@@ -4,9 +4,11 @@ import com.moham.cv_analyzer.model.AppUser;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.repository.CvProfileRepository;
 import com.moham.cv_analyzer.repository.UserRepository;
+import com.moham.cv_analyzer.service.CvProfileService;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -14,6 +16,10 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.NoSuchElementException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -34,6 +40,12 @@ class OrphanSchemaDdlNoneTest {
     @Autowired
     private CvProfileRepository cvProfileRepository;
 
+    @Autowired
+    private CvProfileService cvProfileService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @DynamicPropertySource
     static void registerDataSource(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url",
@@ -53,6 +65,33 @@ class OrphanSchemaDdlNoneTest {
                 new CvProfile("{\"reviewStatus\":\"PENDING\"}", owner)
         );
         assertTrue(cvProfileRepository.findByIdAndOwner_Id(saved.getId(), owner.getId()).isPresent());
+    }
+
+    @Test
+    @Transactional
+    void unownedProfileIsNotReadableByAnyUserIncludingUserOne() {
+        Long orphanId = jdbcTemplate.queryForObject(
+                "SELECT id FROM cv_profiles WHERE owner_id IS NULL",
+                Long.class
+        );
+        AppUser otherUser = userRepository.save(
+                new AppUser("orphan-reader@example.com", "not-a-real-hash")
+        );
+
+        // user-one@example.com is the seeded user with id 1: the account the
+        // original V2 would have handed every unowned CV to.
+        for (String email : new String[]{"user-one@example.com", otherUser.getEmail()}) {
+            assertThrows(NoSuchElementException.class,
+                    () -> cvProfileService.getProfile(orphanId, email));
+            assertThrows(NoSuchElementException.class,
+                    () -> cvProfileService.getConfirmedProfile(orphanId, email));
+        }
+
+        Integer stillUnowned = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cv_profiles WHERE owner_id IS NULL",
+                Integer.class
+        );
+        assertEquals(1, stillUnowned);
     }
 
     private static EmbeddedPostgres startSeededPostgres() {

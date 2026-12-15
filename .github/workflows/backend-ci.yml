@@ -1,0 +1,25 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # GitHub-hosted Ubuntu runners have Docker, so the PostgreSQL 17
+      # Testcontainers tests run. -Drequire.docker=true makes them fail
+      # instead of being skipped if Docker is ever missing.
+      - name: Run backend tests
+        # mvnw is committed without the executable bit, so call it via bash.
+        run: bash mvnw -B verify -Drequire.docker=true

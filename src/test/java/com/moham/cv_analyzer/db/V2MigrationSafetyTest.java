@@ -28,6 +28,20 @@ class V2MigrationSafetyTest {
         );
     }
 
+    @Test
+    void v4OnlyReadsAndNeverChangesSchemaOrData() throws IOException {
+        String sql = readMigration("db/migration/V4__verify_cv_profiles_schema.sql");
+        String statements = sql
+                .replaceAll("(?m)--.*$", "")
+                .replaceAll("'[^']*'", "''");
+
+        assertFalse(
+                statements.matches("(?is).*\\b(insert|update|delete|alter|drop|truncate|create|grant|revoke)\\b.*"),
+                "V4 must only read catalog tables and raise; it must not change schema or data");
+        assertTrue(statements.contains("RAISE EXCEPTION"),
+                "V4 must fail closed with RAISE EXCEPTION");
+    }
+
     private static void assertSafeOwnershipSql(String classpathLocation, boolean mustCreateTable)
             throws IOException {
         String sql = readMigration(classpathLocation);
