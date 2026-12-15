@@ -1,6 +1,7 @@
 
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.dto.CvProfileSummary;
 import com.moham.cv_analyzer.model.AppUser;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.model.CvProfileDraft;
@@ -15,6 +16,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -242,5 +244,79 @@ class CvProfileServiceTest {
                 NoSuchElementException.class,
                 () -> cvProfileService.getConfirmedProfile(99L, EMAIL)
         );
+    }
+
+    @Test
+    void listProfilesShouldReturnSummariesOfOwnerNewestFirst() throws Exception {
+        String pendingJson = tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .writeValueAsString(draft);
+
+        CvProfile newer = mock(CvProfile.class);
+        when(newer.getId()).thenReturn(8L);
+        when(newer.getCreatedAt()).thenReturn(Instant.parse("2026-12-15T10:00:00Z"));
+        when(newer.getProfileData()).thenReturn(pendingJson);
+
+        CvProfile older = mock(CvProfile.class);
+        when(older.getId()).thenReturn(3L);
+        when(older.getCreatedAt()).thenReturn(Instant.parse("2026-12-01T10:00:00Z"));
+        when(older.getProfileData()).thenReturn(pendingJson.replace("PENDING", "CONFIRMED"));
+
+        when(repository.findByOwner_IdOrderByCreatedAtDescIdDesc(USER_ID))
+                .thenReturn(List.of(newer, older));
+
+        List<CvProfileSummary> result = cvProfileService.listProfiles(EMAIL);
+
+        assertEquals(2, result.size());
+        assertEquals(8L, result.get(0).id());
+        assertEquals("Max Muster", result.get(0).fullName());
+        assertEquals(CvProfileDraft.ReviewStatus.PENDING, result.get(0).reviewStatus());
+        assertEquals(3L, result.get(1).id());
+        assertEquals(CvProfileDraft.ReviewStatus.CONFIRMED, result.get(1).reviewStatus());
+
+        verify(repository).findByOwner_IdOrderByCreatedAtDescIdDesc(USER_ID);
+    }
+
+    @Test
+    void listProfilesShouldKeepUnreadableProfileSoItCanBeDeleted() {
+        CvProfile broken = mock(CvProfile.class);
+        when(broken.getId()).thenReturn(4L);
+        when(broken.getCreatedAt()).thenReturn(Instant.parse("2026-12-01T10:00:00Z"));
+        when(broken.getProfileData()).thenReturn("not json");
+
+        when(repository.findByOwner_IdOrderByCreatedAtDescIdDesc(USER_ID))
+                .thenReturn(List.of(broken));
+
+        List<CvProfileSummary> result = cvProfileService.listProfiles(EMAIL);
+
+        assertEquals(1, result.size());
+        assertEquals(4L, result.get(0).id());
+        assertNull(result.get(0).fullName());
+        assertNull(result.get(0).reviewStatus());
+    }
+
+    @Test
+    void deleteProfileShouldDeleteOwnProfile() {
+        CvProfile profile = new CvProfile("{}", owner);
+
+        when(repository.findByIdAndOwner_Id(5L, USER_ID))
+                .thenReturn(Optional.of(profile));
+
+        cvProfileService.deleteProfile(5L, EMAIL);
+
+        verify(repository).delete(profile);
+    }
+
+    @Test
+    void deleteProfileShouldNotDeleteProfileOfAnotherUser() {
+        when(repository.findByIdAndOwner_Id(99L, USER_ID))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                NoSuchElementException.class,
+                () -> cvProfileService.deleteProfile(99L, EMAIL)
+        );
+
+        verify(repository, never()).delete(any(CvProfile.class));
     }
 }

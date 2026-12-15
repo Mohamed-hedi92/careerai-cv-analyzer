@@ -1,6 +1,7 @@
 
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.dto.CvProfileSummary;
 import com.moham.cv_analyzer.model.AppUser;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.model.CvProfileDraft;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 
 @Service
@@ -163,6 +165,68 @@ public class CvProfileService {
         } catch (Exception e) {
             throw new IllegalStateException(
                     "Could not confirm the CV profile.", e
+            );
+        }
+    }
+
+    /**
+     * Profiles of the authenticated user only, newest first. A stored
+     * profile that cannot be parsed is still listed (so it can be deleted),
+     * without name and status.
+     */
+    @Transactional(readOnly = true)
+    public List<CvProfileSummary> listProfiles(String email) {
+        AppUser owner = findOwner(email);
+
+        return repository.findByOwner_IdOrderByCreatedAtDescIdDesc(owner.getId())
+                .stream()
+                .map(this::toSummary)
+                .toList();
+    }
+
+    /**
+     * Deletes a profile of the authenticated user. A profile of another user
+     * is reported as not found, exactly like a missing one, so the response
+     * does not reveal whether that id exists.
+     */
+    @Transactional
+    public void deleteProfile(Long id, String email) {
+        AppUser owner = findOwner(email);
+
+        CvProfile profile = repository.findByIdAndOwner_Id(
+                id,
+                owner.getId()
+        ).orElseThrow(() -> new NoSuchElementException(
+                "CV profile not found: " + id
+        ));
+
+        repository.delete(profile);
+    }
+
+    private CvProfileSummary toSummary(CvProfile profile) {
+        try {
+            CvProfileDraft draft = jsonMapper.readValue(
+                    profile.getProfileData(),
+                    CvProfileDraft.class
+            );
+
+            String fullName = draft.personalInfo() == null
+                    ? null
+                    : draft.personalInfo().fullName();
+
+            return new CvProfileSummary(
+                    profile.getId(),
+                    profile.getCreatedAt(),
+                    fullName,
+                    draft.reviewStatus()
+            );
+
+        } catch (Exception e) {
+            return new CvProfileSummary(
+                    profile.getId(),
+                    profile.getCreatedAt(),
+                    null,
+                    null
             );
         }
     }

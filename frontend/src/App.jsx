@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import './App.css';
 import Auth from './Auth';
 import { apiFetch } from './api';
+import ProfileEditor from './ProfileEditor';
+import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
 
 const API_URL = 'http://localhost:8080/api/analysis';
 const PROFILE_API_URL = 'http://localhost:8080/api/cv-profiles';
@@ -53,6 +55,26 @@ const REVIEW_STATUS_LABELS = {
 
 // Liest eine Fehlermeldung aus der Antwort, egal ob das Backend JSON
 // ({ error } / { message } / { detail }) oder reinen Text schickt.
+function formatDateTime(value) {
+  if (!value) {
+    return '';
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  return date.toLocaleString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 async function readErrorMessage(response, fallback) {
   const text = await response.text().catch(() => '');
 
@@ -66,50 +88,6 @@ async function readErrorMessage(response, fallback) {
   } catch {
     return text;
   }
-}
-
-function validatePersonalInfo(personalInfo = {}) {
-  const errors = {};
-
-  const fullName = (personalInfo.fullName || '').trim();
-  const email = (personalInfo.email || '').trim();
-  const phone = (personalInfo.phone || '').trim();
-  const location = (personalInfo.location || '').trim();
-
-  if (!fullName) {
-    errors.fullName = 'Bitte gib deinen Namen ein.';
-  } else if (fullName.length < 2) {
-    errors.fullName = 'Der Name muss mindestens 2 Zeichen enthalten.';
-  }
-
-  // Prüft die grundlegende E-Mail-Syntax, nicht die Existenz des Postfachs.
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-  if (!email) {
-    errors.email = 'Bitte gib deine E-Mail-Adresse ein.';
-  } else if (!emailPattern.test(email)) {
-    errors.email = 'Ungültige E-Mail-Adresse. Beispiel: name@gmail.com';
-  }
-
-  // Erlaubt internationale Schreibweisen mit +, Leerzeichen, Klammern und Bindestrichen.
-  const phonePattern = /^\+?[0-9\s().-]+$/;
-  const phoneDigits = phone.replace(/\D/g, '');
-
-  if (!phone) {
-    errors.phone = 'Bitte gib deine Telefonnummer ein.';
-  } else if (
-    !phonePattern.test(phone) ||
-    phoneDigits.length < 7 ||
-    phoneDigits.length > 15
-  ) {
-    errors.phone = 'Ungültige Telefonnummer. Beispiel: +49 151 12345678';
-  }
-
-  if (!location) {
-    errors.location = 'Bitte gib deinen Standort ein.';
-  }
-
-  return errors;
 }
 
 export default function App() {
@@ -130,14 +108,22 @@ export default function App() {
 
   // CV Profile
   const [profileFile, setProfileFile] = useState(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [profileData, setProfileData] = useState(null);
   const [profileId, setProfileId] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileDraft, setProfileDraft] = useState(null);
-  const [editingPersonalInfo, setEditingPersonalInfo] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileConfirming, setProfileConfirming] = useState(false);
+
+  // Gespeicherte Profile des Benutzers
+  const [profiles, setProfiles] = useState([]);
+  const [profilesLoading, setProfilesLoading] = useState(false);
+  const [profileOpening, setProfileOpening] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [deletingProfileId, setDeletingProfileId] = useState(null);
 
   // Cover Letter
   const [coverJobAd, setCoverJobAd] = useState('');
@@ -149,7 +135,7 @@ export default function App() {
 
   const profileConfirmed = profileData?.reviewStatus === 'CONFIRMED';
 
-  const personalInfoErrors = editingPersonalInfo
+  const personalInfoErrors = editingProfile
     ? validatePersonalInfo(profileDraft?.personalInfo || {})
     : {};
 
@@ -194,6 +180,18 @@ export default function App() {
     };
   }, []);
 
+  // Nach Login oder Reload die gespeicherten Profile laden und das
+  // neueste öffnen, damit ein bestätigtes Profil nicht „verschwindet“.
+  const userEmail = user?.email;
+
+  useEffect(() => {
+    if (userEmail) {
+      loadProfiles({ openNewest: true });
+    }
+    // loadProfiles ändert sich bei jedem Render; geladen wird nur bei Benutzerwechsel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userEmail]);
+
   // Nach erfolgreicher Anmeldung den Benutzer übernehmen
   function handleAuthSuccess(data) {
     setUser(data);
@@ -231,7 +229,9 @@ export default function App() {
       setProfileDraft(null);
       setProfileId(null);
       setProfileError('');
-      setEditingPersonalInfo(false);
+      setEditingProfile(false);
+      setProfiles([]);
+      setPendingDeleteId(null);
 
       setCoverJobAd('');
       setCoverLanguage('de');
@@ -297,8 +297,6 @@ export default function App() {
     e.preventDefault();
 
     setProfileError('');
-    setProfileData(null);
-    setProfileId(null);
 
     if (!profileFile) {
       setProfileError('Bitte lade deinen Lebenslauf als PDF hoch.');
@@ -334,6 +332,18 @@ export default function App() {
       setProfileId(data.id);
       setProfileData(data.profile);
       setProfileDraft(data.profile);
+      setEditingProfile(false);
+      setProfileFile(null);
+      setFileInputKey((key) => key + 1);
+      setProfiles((current) => [
+        {
+          id: data.id,
+          createdAt: data.createdAt,
+          fullName: data.profile?.personalInfo?.fullName ?? null,
+          reviewStatus: data.profile?.reviewStatus ?? 'PENDING',
+        },
+        ...current.filter((item) => item.id !== data.id),
+      ]);
 
       // Ein neues Profil gehört zu einem anderen Lebenslauf.
       setCoverLetter('');
@@ -347,54 +357,130 @@ export default function App() {
     }
   }
 
-  // Persönliche Informationen bearbeiten
-  function startPersonalInfoEdit() {
-    setProfileDraft((current) => ({
-      ...current,
-      personalInfo: {
-        ...(current?.personalInfo || profileData?.personalInfo || {}),
-      },
-    }));
+  // Liste der eigenen Profile laden. Ist noch kein Profil geöffnet,
+  // wird das neueste automatisch geöffnet (z. B. nach Login oder Reload).
+  async function loadProfiles({ openNewest = false } = {}) {
+    setProfilesLoading(true);
 
-    setEditingPersonalInfo(true);
+    try {
+      const res = await apiFetch(PROFILE_API_URL);
+
+      if (!res.ok) {
+        throw new Error(
+          await readErrorMessage(res, 'Profile konnten nicht geladen werden.')
+        );
+      }
+
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : [];
+      setProfiles(list);
+
+      if (openNewest && list.length > 0) {
+        await openProfile(list[0].id);
+      }
+    } catch (err) {
+      setProfileError(
+        err.message || 'Profile konnten nicht geladen werden.'
+      );
+    } finally {
+      setProfilesLoading(false);
+    }
+  }
+
+  // Ein gespeichertes Profil öffnen
+  async function openProfile(id) {
+    setProfileOpening(true);
+    setProfileError('');
+
+    try {
+      const res = await apiFetch(`${PROFILE_API_URL}/${id}`);
+
+      if (!res.ok) {
+        throw new Error(
+          await readErrorMessage(res, 'Profil konnte nicht geöffnet werden.')
+        );
+      }
+
+      const data = await res.json();
+
+      setProfileId(data.id);
+      setProfileData(data.profile);
+      setProfileDraft(data.profile);
+      setEditingProfile(false);
+      setPendingDeleteId(null);
+
+      // Anschreiben gehört zu einem bestimmten Profil.
+      setCoverLetter('');
+      setCoverError('');
+    } catch (err) {
+      setProfileError(
+        err.message || 'Profil konnte nicht geöffnet werden.'
+      );
+    } finally {
+      setProfileOpening(false);
+    }
+  }
+
+  // Profil endgültig löschen (nach Rückfrage in der Liste)
+  async function deleteProfile(id) {
+    setDeletingProfileId(id);
+    setProfileError('');
+
+    try {
+      const res = await apiFetch(`${PROFILE_API_URL}/${id}`, {
+        method: 'DELETE',
+      });
+
+      if (!res.ok && res.status !== 404) {
+        throw new Error(
+          await readErrorMessage(res, 'Profil konnte nicht gelöscht werden.')
+        );
+      }
+
+      setProfiles((current) => current.filter((item) => item.id !== id));
+      setPendingDeleteId(null);
+
+      if (id === profileId) {
+        setProfileId(null);
+        setProfileData(null);
+        setProfileDraft(null);
+        setEditingProfile(false);
+        setCoverLetter('');
+        setCoverError('');
+      }
+    } catch (err) {
+      setProfileError(
+        err.message || 'Beim Löschen ist ein Fehler aufgetreten.'
+      );
+    } finally {
+      setDeletingProfileId(null);
+    }
+  }
+
+  // Ganzes Profil bearbeiten
+  function startProfileEdit() {
+    setProfileDraft(structuredClone(profileData));
+    setEditingProfile(true);
     setProfileError('');
   }
 
-  function cancelPersonalInfoEdit() {
-    setProfileDraft((current) => ({
-      ...current,
-      personalInfo: { ...(profileData?.personalInfo || {}) },
-    }));
-
-    setEditingPersonalInfo(false);
+  function cancelProfileEdit() {
+    setProfileDraft(profileData);
+    setEditingProfile(false);
     setProfileError('');
   }
 
-  function updatePersonalInfo(field, value) {
-    setProfileDraft((current) => ({
-      ...current,
-      personalInfo: {
-        ...(current?.personalInfo || {}),
-        [field]: value,
-      },
-    }));
-  }
-
-  // Persönliche Informationen speichern
-  async function savePersonalInfo() {
+  // Profil speichern. Das Backend setzt den Status danach auf PENDING.
+  async function saveProfile() {
     if (!profileId || !profileDraft) {
       setProfileError('Das Profil konnte nicht gefunden werden.');
       return;
     }
 
-    const errors = validatePersonalInfo(
-      profileDraft.personalInfo || {}
-    );
+    const errors = validatePersonalInfo(profileDraft.personalInfo || {});
 
     if (Object.keys(errors).length > 0) {
-      setProfileError(
-        'Bitte korrigiere zuerst die markierten Eingaben.'
-      );
+      setProfileError('Bitte korrigiere zuerst die markierten Eingaben.');
       return;
     }
 
@@ -407,22 +493,21 @@ export default function App() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(profileDraft),
+        body: JSON.stringify(normalizeProfileDraft(profileDraft)),
       });
-
-      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         throw new Error(
-          data.error ||
-            data.message ||
-            'Profil konnte nicht gespeichert werden.'
+          await readErrorMessage(res, 'Profil konnte nicht gespeichert werden.')
         );
       }
 
+      const data = await res.json();
+
       setProfileData(data.profile);
       setProfileDraft(data.profile);
-      setEditingPersonalInfo(false);
+      setEditingProfile(false);
+      updateProfileSummary(profileId, data.profile);
     } catch (err) {
       setProfileError(
         err.message || 'Beim Speichern ist ein Fehler aufgetreten.'
@@ -430,6 +515,21 @@ export default function App() {
     } finally {
       setProfileSaving(false);
     }
+  }
+
+  // Name und Status in der Profilliste aktuell halten
+  function updateProfileSummary(id, profile) {
+    setProfiles((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              fullName: profile?.personalInfo?.fullName ?? item.fullName,
+              reviewStatus: profile?.reviewStatus ?? item.reviewStatus,
+            }
+          : item
+      )
+    );
   }
 
   // Profil nach der Prüfung bestätigen. Erst dann sind Anschreiben möglich.
@@ -456,6 +556,7 @@ export default function App() {
       const data = await res.json();
       setProfileData(data.profile);
       setProfileDraft(data.profile);
+      updateProfileSummary(profileId, data.profile);
     } catch (err) {
       setProfileError(
         err.message || 'Beim Bestätigen ist ein Fehler aufgetreten.'
@@ -943,23 +1044,122 @@ export default function App() {
 
               </section>
 
+              {profiles.length > 0 && (
+                <section className="card profile-list-card">
+                  <div className="profile-section-heading">
+                    <h2>Meine Profile</h2>
+
+                    {(profilesLoading || profileOpening) && (
+                      <span className="profile-list-meta">Wird geladen ...</span>
+                    )}
+                  </div>
+
+                  <ul className="profile-list">
+                    {profiles.map((item) => {
+                      const isOpen = item.id === profileId;
+                      const askDelete = pendingDeleteId === item.id;
+                      const deleting = deletingProfileId === item.id;
+
+                      return (
+                        <li
+                          key={item.id}
+                          className={`profile-list-item ${isOpen ? 'open' : ''}`}
+                        >
+                          <div className="profile-list-main">
+                            <strong>{item.fullName || 'Ohne Namen'}</strong>
+
+                            <span className="profile-list-meta">
+                              {formatDateTime(item.createdAt)} · Profil #{item.id}
+                            </span>
+                          </div>
+
+                          <span
+                            className={`module-status ${
+                              item.reviewStatus === 'CONFIRMED'
+                                ? 'available'
+                                : 'planned'
+                            }`}
+                          >
+                            {REVIEW_STATUS_LABELS[item.reviewStatus] ||
+                              'Unbekannt'}
+                          </span>
+
+                          <div className="profile-list-actions">
+                            {askDelete ? (
+                              <>
+                                <span className="profile-list-question">
+                                  Endgültig löschen?
+                                </span>
+
+                                <button
+                                  type="button"
+                                  className="text-button danger"
+                                  onClick={() => deleteProfile(item.id)}
+                                  disabled={deleting}
+                                >
+                                  {deleting ? 'Wird gelöscht ...' : 'Ja, löschen'}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  onClick={() => setPendingDeleteId(null)}
+                                  disabled={deleting}
+                                >
+                                  Abbrechen
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                {isOpen ? (
+                                  <span className="profile-list-open">
+                                    Geöffnet
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="text-button"
+                                    onClick={() => openProfile(item.id)}
+                                    disabled={profileOpening || editingProfile}
+                                  >
+                                    Öffnen
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  className="text-button danger"
+                                  onClick={() => setPendingDeleteId(item.id)}
+                                  disabled={editingProfile}
+                                >
+                                  Löschen
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+
               <form
                 onSubmit={handleProfileUpload}
                 className="card analyzer-form"
               >
 
                 <label className="label">
-                  Lebenslauf als PDF hochladen
+                  {profiles.length > 0
+                    ? 'Neuen Lebenslauf als PDF hochladen'
+                    : 'Lebenslauf als PDF hochladen'}
 
                   <input
+                    key={fileInputKey}
                     type="file"
                     accept="application/pdf"
                     onChange={(e) => {
                       setProfileFile(e.target.files?.[0] || null);
-                      setProfileData(null);
-                      setProfileDraft(null);
-                      setEditingPersonalInfo(false);
-                      setProfileId(null);
                       setProfileError('');
                     }}
                     className="file-input"
@@ -993,7 +1193,23 @@ export default function App() {
 
                   <div className="card">
 
-                    <h2>Extrahiertes CV-Profil</h2>
+                    <div className="profile-section-heading profile-card-heading">
+                      <h2>
+                        {editingProfile
+                          ? 'CV-Profil bearbeiten'
+                          : 'Extrahiertes CV-Profil'}
+                      </h2>
+
+                      {!editingProfile && (
+                        <button
+                          type="button"
+                          className="module-link"
+                          onClick={startProfileEdit}
+                        >
+                          Profil bearbeiten
+                        </button>
+                      )}
+                    </div>
 
                     <p>
                       <strong>Profil-ID:</strong> {profileId}
@@ -1011,147 +1227,47 @@ export default function App() {
                       </span>
                     </p>
 
-                    <div className="profile-section-heading">
-                      <h3>Persönliche Informationen</h3>
+                    {editingProfile ? (
+                      <>
+                        <p className="editor-hint">
+                          Korrigiere oder ergänze alle Angaben, die die KI aus
+                          deinem Lebenslauf übernommen hat. Entferne alles, was
+                          nicht stimmt. Nach dem Speichern musst du das Profil
+                          erneut bestätigen.
+                        </p>
 
-                      {!editingPersonalInfo && (
-                        <button
-                          type="button"
-                          className="module-link"
-                          onClick={startPersonalInfoEdit}
-                        >
-                          Bearbeiten
-                        </button>
-                      )}
-                    </div>
+                        <ProfileEditor
+                          draft={profileDraft}
+                          errors={personalInfoErrors}
+                          onChange={setProfileDraft}
+                        />
 
-                    {editingPersonalInfo ? (
-                      <div className="profile-edit-form">
-
-                        <label className="label">
-                          Name
-
-                          <input
-                            className="textarea"
-                            type="text"
-                            value={
-                              profileDraft?.personalInfo?.fullName || ''
-                            }
-                            onChange={(e) =>
-                              updatePersonalInfo(
-                                'fullName',
-                                e.target.value
-                              )
-                            }
-                          />
-
-                          {personalInfoErrors.fullName && (
-                            <span className="field-error">
-                              {personalInfoErrors.fullName}
-                            </span>
-                          )}
-                        </label>
-
-                        <label className="label">
-                          E-Mail
-
-                          <input
-                            className="textarea"
-                            type="email"
-                            value={
-                              profileDraft?.personalInfo?.email || ''
-                            }
-                            onChange={(e) =>
-                              updatePersonalInfo(
-                                'email',
-                                e.target.value
-                              )
-                            }
-                          />
-
-                          {personalInfoErrors.email && (
-                            <span className="field-error">
-                              {personalInfoErrors.email}
-                            </span>
-                          )}
-                        </label>
-
-                        <label className="label">
-                          Telefon
-
-                          <input
-                            className="textarea"
-                            type="tel"
-                            value={
-                              profileDraft?.personalInfo?.phone || ''
-                            }
-                            onChange={(e) =>
-                              updatePersonalInfo(
-                                'phone',
-                                e.target.value
-                              )
-                            }
-                          />
-
-                          {personalInfoErrors.phone && (
-                            <span className="field-error">
-                              {personalInfoErrors.phone}
-                            </span>
-                          )}
-                        </label>
-
-                        <label className="label">
-                          Standort
-
-                          <input
-                            className="textarea"
-                            type="text"
-                            value={
-                              profileDraft?.personalInfo?.location || ''
-                            }
-                            onChange={(e) =>
-                              updatePersonalInfo(
-                                'location',
-                                e.target.value
-                              )
-                            }
-                          />
-
-                          {personalInfoErrors.location && (
-                            <span className="field-error">
-                              {personalInfoErrors.location}
-                            </span>
-                          )}
-                        </label>
-
-                        <div className="profile-edit-actions">
-
+                        <div className="profile-edit-actions editor-actions">
                           <button
                             type="button"
                             className="primary-button"
-                            onClick={savePersonalInfo}
-                            disabled={
-                              profileSaving || hasPersonalInfoErrors
-                            }
+                            onClick={saveProfile}
+                            disabled={profileSaving || hasPersonalInfoErrors}
                           >
                             {profileSaving
                               ? 'Wird gespeichert ...'
-                              : 'Speichern'}
+                              : 'Profil speichern'}
                           </button>
 
                           <button
                             type="button"
                             className="module-link"
-                            onClick={cancelPersonalInfoEdit}
+                            onClick={cancelProfileEdit}
                             disabled={profileSaving}
                           >
                             Abbrechen
                           </button>
-
                         </div>
-                      </div>
+                      </>
                     ) : (
                       <>
+                        <h3>Persönliche Informationen</h3>
+
                         <p>
                           <strong>Name:</strong>{' '}
                           {profileData.personalInfo?.fullName ||
@@ -1175,8 +1291,6 @@ export default function App() {
                           {profileData.personalInfo?.location ||
                             'Nicht angegeben'}
                         </p>
-                      </>
-                    )}
 
                     <h3>Berufliches Profil</h3>
 
@@ -1311,6 +1425,8 @@ export default function App() {
                     ) : (
                       <p>Keine Sprachkenntnisse extrahiert.</p>
                     )}
+                      </>
+                    )}
 
                   </div>
 
@@ -1354,14 +1470,14 @@ export default function App() {
                           type="button"
                           className="primary-button confirm-action"
                           onClick={confirmProfile}
-                          disabled={profileConfirming || editingPersonalInfo}
+                          disabled={profileConfirming || editingProfile}
                         >
                           {profileConfirming
                             ? 'Wird bestätigt ...'
                             : 'Angaben geprüft – Profil bestätigen'}
                         </button>
 
-                        {editingPersonalInfo && (
+                        {editingProfile && (
                           <p className="confirm-hint">
                             Speichere oder verwirf zuerst deine Änderungen.
                           </p>

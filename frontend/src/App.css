@@ -705,3 +705,194 @@
 .card .profile-section-heading h3 {
   margin: 0;
 }
+
+/* ===== Profile list ===== */
+
+.profile-list-card {
+  max-width: 850px;
+  margin-bottom: 22px;
+}
+
+.profile-list-card .profile-section-heading {
+  margin-top: 0;
+}
+
+.profile-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.profile-list-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+.profile-list-item.open {
+  border-color: var(--primary);
+  background: #f3f6ff;
+}
+
+.profile-list-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.profile-list-main strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-list-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.profile-list-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 190px;
+}
+
+.profile-list-open {
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.profile-list-question {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* Small link-style action, e.g. "Öffnen", "Entfernen" */
+.text-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.text-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.text-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.text-button.danger {
+  color: var(--danger);
+}
+
+/* ===== Profile editor ===== */
+
+.card .profile-card-heading {
+  margin-top: 0;
+}
+
+.editor-hint {
+  margin: 4px 0 20px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #fff8e6;
+  border: 1px solid #f3dfa6;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.editor-section {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 18px 18px;
+  margin: 0 0 18px;
+}
+
+.editor-section legend {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+
+.editor-field {
+  grid-column: 1 / -1;
+  margin-bottom: 12px;
+}
+
+.editor-field.half {
+  grid-column: auto;
+}
+
+.editor-item {
+  border-top: 1px dashed var(--border);
+  padding-top: 14px;
+  margin-top: 6px;
+}
+
+.editor-item:first-of-type {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.editor-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.editor-empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.editor-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 0 4px;
+  background: white;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 650px) {
+  .profile-list-item {
+    grid-template-columns: 1fr auto;
+  }
+
+  .profile-list-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .editor-grid {
+    grid-template-columns: 1fr;
+  }
+}

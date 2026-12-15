@@ -1,6 +1,7 @@
 
 package com.moham.cv_analyzer.controller;
 
+import com.moham.cv_analyzer.dto.CvProfileSummary;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.model.CvProfileDraft;
 import com.moham.cv_analyzer.service.CvProfileExtractionService;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
@@ -107,6 +109,48 @@ public class CvProfileController {
                             "error",
                             "CV profile extraction failed."
                     ));
+        }
+    }
+
+    @GetMapping
+    public ResponseEntity<?> listProfiles(
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+
+        try {
+            List<CvProfileSummary> profiles =
+                    cvProfileService.listProfiles(userDetails.getUsername());
+
+            return ResponseEntity.ok(profiles);
+
+        } catch (Exception e) {
+            log.error("Could not list CV profiles.", e);
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Could not list CV profiles."));
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteProfile(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+
+        try {
+            cvProfileService.deleteProfile(id, userDetails.getUsername());
+
+            return ResponseEntity.noContent().build();
+
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "CV profile not found."));
+
+        } catch (Exception e) {
+            log.error("Could not delete CV profile.", e);
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Could not delete CV profile."));
         }
     }
 
