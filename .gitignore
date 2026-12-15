@@ -34,3 +34,9 @@ build/
 ### VS Code ###
 .vscode/
 
+### Personal data — never commit ###
+# Database dumps can contain CVs and account data.
+*.dump
+# Local scratch files with application letters.
+anschreiben-test.txt
+
