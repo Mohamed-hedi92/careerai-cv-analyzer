@@ -41,7 +41,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     static final Set<String> LLM_PATHS = Set.of(
             "/api/analysis",
             "/api/cv-profiles/extract",
-            "/api/cover-letters/generate"
+            "/api/cover-letters/generate",
+            "/api/job-requirements/extract"
     );
 
     static final Set<String> AUTH_PATHS = Set.of(

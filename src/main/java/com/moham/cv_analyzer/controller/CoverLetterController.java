@@ -4,12 +4,16 @@ import com.moham.cv_analyzer.dto.CoverLetterRequest;
 import com.moham.cv_analyzer.dto.CoverLetterResponse;
 import com.moham.cv_analyzer.service.CoverLetterService;
 import com.moham.cv_analyzer.service.CvProfileNotConfirmedException;
+import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+
+import java.nio.charset.StandardCharsets;
 
 @RestController
 @RequestMapping("/api/cover-letters")
@@ -26,19 +30,17 @@ public class CoverLetterController {
             @RequestBody CoverLetterRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String coverLetter = coverLetterService.generate(
+        CoverLetterService.CoverLetterResult result = coverLetterService.generate(
                 request.cvProfileId(),
                 userDetails.getUsername(),
                 request.jobAdvertisement(),
-                request.language()
+                request.language(),
+                request.requirements()
         );
 
         return ResponseEntity.ok()
-                .contentType(new org.springframework.http.MediaType(
-                        org.springframework.http.MediaType.APPLICATION_JSON,
-                        java.nio.charset.StandardCharsets.UTF_8
-                ))
-                .body(new CoverLetterResponse(coverLetter));
+                .contentType(new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8))
+                .body(new CoverLetterResponse(result.coverLetter(), result.warnings()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -61,6 +63,14 @@ public class CoverLetterController {
             LlmAnalysisService.RateLimitException exception
     ) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(exception.getMessage());
+    }
+
+    @ExceptionHandler(LlmUnavailableException.class)
+    public ResponseEntity<String> handleUnavailable(
+            LlmUnavailableException exception
+    ) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(exception.getMessage());
     }
 }
