@@ -38,7 +38,7 @@ public final class CoverLetterReview {
 
     /** Words that overstate the candidate's role. Checked against the profile. */
     private static final List<String> ROLE_WORDS = List.of(
-            "maßgeblich", "federführend", "konzeption", "leitend", "hauptverantwortlich");
+            "maßgeblich", "federführend", "konzeption", "leitend", "hauptverantwortlich", "verantwort");
 
     /** Activities the model likes to add. Checked against the profile. */
     private static final List<String> ACTIVITY_WORDS = List.of(
@@ -55,7 +55,8 @@ public final class CoverLetterReview {
     private static final List<String> GENERIC_PHRASES = List.of(
             "ich bin überzeugt", "bin ich überzeugt", "gewinnbringend", "nahtlos",
             "tiefes verständnis", "hochmotiviert", "wertvollen beitrag", "idealer kandidat",
-            "idealen kandidaten", "mit großem interesse", "leidenschaft");
+            "idealen kandidaten", "mit großem interesse", "leidenschaft",
+            "fundierte kenntnisse", "fundierten kenntnisse", "fundiertes wissen");
 
     /** "40 %", "40%", "40 Prozent", "12,5 percent" */
     private static final Pattern PERCENTAGE = Pattern.compile(
@@ -144,12 +145,16 @@ public final class CoverLetterReview {
     }
 
     /** Kinds of wording a revision round can fix without new facts. */
-    public enum IssueKind { ROLE, ACTIVITY, COMMITMENT, PHRASE }
+    public enum IssueKind {
+        ROLE, ACTIVITY, COMMITMENT, PHRASE,
+        /** Found by the AI fact check, not by these rules. */
+        UNSUPPORTED
+    }
 
     /** A passage of the letter, as written, and why it is a problem. */
     public record Issue(String text, IssueKind kind) {
 
-        String warning() {
+        public String warning() {
             return switch (kind) {
                 case ROLE -> "„" + text + "“: Stimmt deine Rolle so? Dein Profil sagt das nicht.";
                 case ACTIVITY -> "„" + text + "“ steht nicht in deinem Profil.";
@@ -157,6 +162,7 @@ public final class CoverLetterReview {
                         + "Behalte sie nur, wenn du sie wirklich geben willst.";
                 case PHRASE -> "„" + text + "“ klingt nach Floskel. "
                         + "Besser konkret mit einem Beispiel aus deinem Profil.";
+                case UNSUPPORTED -> "„" + text + "“: Dafür gibt es in deinem Profil keinen Beleg.";
             };
         }
     }

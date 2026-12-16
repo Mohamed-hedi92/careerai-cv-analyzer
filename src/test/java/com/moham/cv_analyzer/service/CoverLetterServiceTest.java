@@ -339,4 +339,51 @@ class CoverLetterServiceTest {
         assertEquals(1, result.warnings().size());
         assertTrue(result.warnings().get(0).startsWith("Die zusätzliche Faktenprüfung war gerade nicht möglich."));
     }
+
+    @Test
+    void factCheckFindingsGoIntoTheCorrectionRound() {
+        givenConfirmedProfile();
+        CoverLetterService full = service(true, true);
+        String draft = "Ich habe im Scrum-Team gearbeitet." + FILLER;
+        String revised = "Ich habe im Team gearbeitet." + FILLER;
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(draft);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.FACT_CHECK_PROMPT), anyString(),
+                eq(0.0), eq(4096), eq(true))).thenReturn("{\"unsupported\":[{\"quote\":\"im Scrum-Team gearbeitet\"}]}");
+        ArgumentCaptor<String> revisionMessage = ArgumentCaptor.forClass(String.class);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), revisionMessage.capture(),
+                eq(0.2), eq(4096), eq(false))).thenReturn(revised);
+
+        CoverLetterService.CoverLetterResult result =
+                full.generate(1L, "user@example.com", "Java-Entwickler in agilen Teams", "de", null);
+
+        assertTrue(revisionMessage.getValue().contains("- [UNSUPPORTED] \"im Scrum-Team gearbeitet\""));
+        assertEquals(revised, result.coverLetter());
+        assertEquals(List.of("im Scrum-Team gearbeitet"), result.corrections());
+        assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+    }
+
+    @Test
+    void unsupportedPassageThatSurvivesTheRevisionBecomesAWarning() {
+        givenConfirmedProfile();
+        CoverLetterService full = service(true, true);
+        String draft = "Ich habe im Scrum-Team gearbeitet. Ich war maßgeblich beteiligt." + FILLER;
+        String revised = "Ich habe im Scrum-Team gearbeitet. Ich war beteiligt." + FILLER;
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(draft);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.FACT_CHECK_PROMPT), anyString(),
+                eq(0.0), eq(4096), eq(true))).thenReturn("""
+                {"unsupported":[{"quote":"im Scrum-Team gearbeitet"},{"quote":"Ich war maßgeblich beteiligt"}]}
+                """);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), anyString(),
+                eq(0.2), eq(4096), eq(false))).thenReturn(revised);
+
+        CoverLetterService.CoverLetterResult result =
+                full.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
+
+        // "maßgeblich" was already a rule finding, so the overlapping quote is not sent twice.
+        assertEquals(List.of("maßgeblich"), result.corrections());
+        assertEquals(
+                List.of("„im Scrum-Team gearbeitet“: Dafür gibt es in deinem Profil keinen Beleg."),
+                result.warnings()
+        );
+    }
 }

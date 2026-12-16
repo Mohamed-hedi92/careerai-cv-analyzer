@@ -4,6 +4,7 @@ package com.moham.cv_analyzer.service;
 import com.moham.cv_analyzer.llm.LlmChatClient;
 import com.moham.cv_analyzer.model.CvProfileDraft;
 import com.moham.cv_analyzer.requirements.JobRequirement;
+import com.moham.cv_analyzer.requirements.RequirementGrounding;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -272,32 +273,40 @@ public class CoverLetterService {
                 llmChatClient.complete(SYSTEM_PROMPT, userMessage, 0.3, maxCompletionTokens, false)
         );
 
-        // Correction round: only for wording the rules can name exactly.
-        List<CoverLetterReview.Issue> issues = CoverLetterReview.findRevisableIssues(draft, profileJson);
+        // 1. Find problems in the draft: word rules plus the AI fact check,
+        //    which catches inventions no word list knows ("Scrum-Team").
+        List<CoverLetterReview.Issue> issues = new ArrayList<>(
+                CoverLetterReview.findRevisableIssues(draft, profileJson));
+        CoverLetterRefiner.FactCheck factCheck = refiner.findUnsupportedStatements(draft, profileJson);
+        List<CoverLetterReview.Issue> unsupported = new ArrayList<>();
+        for (String quote : factCheck.quotes()) {
+            if (!overlapsAny(quote, issues)) {
+                unsupported.add(new CoverLetterReview.Issue(quote, CoverLetterReview.IssueKind.UNSUPPORTED));
+            }
+        }
+        issues.addAll(unsupported);
+
+        // 2. One correction round for all of them.
         String letter = refiner.revise(draft, profileJson, issues);
 
         List<String> corrections = new ArrayList<>();
         if (!letter.equals(draft)) {
-            String lowerLetter = letter.toLowerCase(Locale.ROOT);
             for (CoverLetterReview.Issue issue : issues) {
-                if (!lowerLetter.contains(issue.text().toLowerCase(Locale.ROOT))) {
+                if (!occursIn(issue.text(), letter)) {
                     corrections.add(issue.text());
                 }
             }
         }
 
+        // 3. What is still in the final letter becomes a hint.
         List<String> warnings = new ArrayList<>(CoverLetterReview.findUnsupportedClaims(
                 letter,
                 profileJson,
                 jobAdvertisement
         ));
-
-        // Fact check: the model may catch inventions no word list knows.
-        // Its findings are hints only; the letter is not changed.
-        CoverLetterRefiner.FactCheck factCheck = refiner.findUnsupportedStatements(letter, profileJson);
-        for (String quote : factCheck.quotes()) {
-            if (!overlapsExistingWarning(quote, warnings)) {
-                warnings.add("„" + quote + "“: Dafür gibt es in deinem Profil keinen Beleg.");
+        for (CoverLetterReview.Issue issue : unsupported) {
+            if (occursIn(issue.text(), letter) && !overlapsExistingWarning(issue.text(), warnings)) {
+                warnings.add(issue.warning());
             }
         }
         if (!factCheck.completed()) {
@@ -306,6 +315,21 @@ public class CoverLetterService {
         }
 
         return new CoverLetterResult(letter, List.copyOf(warnings), List.copyOf(corrections));
+    }
+
+    private static boolean occursIn(String passage, String letter) {
+        return RequirementGrounding.normalize(letter).contains(RequirementGrounding.normalize(passage));
+    }
+
+    private static boolean overlapsAny(String quote, List<CoverLetterReview.Issue> issues) {
+        String lowerQuote = quote.toLowerCase(Locale.ROOT);
+        for (CoverLetterReview.Issue issue : issues) {
+            String flagged = issue.text().toLowerCase(Locale.ROOT);
+            if (lowerQuote.contains(flagged) || flagged.contains(lowerQuote)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True if the quote contains a passage that already has a warning, or the other way round. */

@@ -1926,9 +1926,15 @@ export default function App() {
                         <p>
                           Diese Stellen aus dem ersten Entwurf wurden
                           umformuliert oder entfernt, weil dein Profil sie
-                          nicht belegt oder sie nach Floskel klangen:{' '}
-                          {coverCorrections.map((text) => `„${text}“`).join(', ')}
+                          nicht belegt oder sie nach Floskel klangen.
+                          Prüfe, ob der Text an diesen Stellen noch passt.
                         </p>
+
+                        <ul>
+                          {coverCorrections.map((text) => (
+                            <li key={text}>„{text}“</li>
+                          ))}
+                        </ul>
                       </div>
                     </div>
                   )}
