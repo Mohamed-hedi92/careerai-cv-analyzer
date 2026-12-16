@@ -16,16 +16,46 @@ import java.util.regex.Pattern;
  *       like normal ones on screen but break in fonts, PDFs, applicant
  *       tracking systems and keyword search (e.g. the non-breaking hyphen
  *       U+2011 the model likes to use).</li>
- *   <li>{@link #findUnsupportedClaims(String, String)}: lists percentages,
- *       counts and product/certificate names in the letter that occur
- *       neither in the confirmed profile nor in the job advertisement. They
- *       are not removed: the user decides. A hit is a strong hint at an
- *       invented fact.</li>
+ *   <li>{@link #findUnsupportedClaims(String, String, String)}: hints the
+ *       user should check before sending. Nothing is removed; the user
+ *       decides.
+ *       <ul>
+ *         <li>Facts: percentages, counts and product/certificate names that
+ *             occur neither in the profile nor in the job advertisement.</li>
+ *         <li>Role wording ("maßgeblich", "Konzeption"), activities
+ *             ("Workshops", "Code-Reviews") and commitments made on the
+ *             candidate's behalf ("Rufbereitschaft", "Umzug") that the
+ *             profile does not contain. The job advertisement is no evidence
+ *             here: an ad asking for on-call duty does not mean the
+ *             candidate agreed to it.</li>
+ *         <li>Generic phrases the prompt forbids but the model still uses.</li>
+ *       </ul></li>
  * </ul>
  */
 public final class CoverLetterReview {
 
-    static final int MAX_WARNINGS = 10;
+    static final int MAX_WARNINGS = 12;
+
+    /** Words that overstate the candidate's role. Checked against the profile. */
+    private static final List<String> ROLE_WORDS = List.of(
+            "maßgeblich", "federführend", "konzeption", "leitend", "hauptverantwortlich");
+
+    /** Activities the model likes to add. Checked against the profile. */
+    private static final List<String> ACTIVITY_WORDS = List.of(
+            "workshop", "code-review", "code review", "mentor", "schulung", "vortr",
+            "teamleitung", "teamlead", "projektleitung", "führungsverantwortung");
+
+    /** Promises in the candidate's name. Checked against the profile. */
+    private static final List<String> COMMITMENT_WORDS = List.of(
+            "rufbereitschaft", "bereitschaftsdienst", "reisebereit", "umzug", "umzuziehen",
+            "schichtdienst", "überstunden", "wochenendarbeit", "on-call", "relocat",
+            "willing to travel");
+
+    /** Generic phrases the system prompt forbids. Always reported. */
+    private static final List<String> GENERIC_PHRASES = List.of(
+            "ich bin überzeugt", "bin ich überzeugt", "gewinnbringend", "nahtlos",
+            "tiefes verständnis", "hochmotiviert", "wertvollen beitrag", "idealer kandidat",
+            "idealen kandidaten", "mit großem interesse", "leidenschaft");
 
     /** "40 %", "40%", "40 Prozent", "12,5 percent" */
     private static final Pattern PERCENTAGE = Pattern.compile(
@@ -61,15 +91,17 @@ public final class CoverLetterReview {
     }
 
     /**
-     * @param sources everything the letter may legitimately draw on, i.e. the
-     *                profile as JSON and the job advertisement
+     * @param profileJson      the confirmed profile as JSON
+     * @param jobAdvertisement the job advertisement
      */
-    public static List<String> findUnsupportedClaims(String letter, String sources) {
+    public static List<String> findUnsupportedClaims(String letter, String profileJson, String jobAdvertisement) {
         if (letter == null || letter.isBlank()) {
             return List.of();
         }
 
-        String haystack = normalizeTypography(sources == null ? "" : sources).toLowerCase(Locale.ROOT);
+        String profile = normalizeTypography(profileJson == null ? "" : profileJson).toLowerCase(Locale.ROOT);
+        String haystack = profile + "\n"
+                + normalizeTypography(jobAdvertisement == null ? "" : jobAdvertisement).toLowerCase(Locale.ROOT);
         String compactHaystack = haystack.replaceAll("\\s+", "");
         Set<String> warnings = new LinkedHashSet<>();
 
@@ -103,8 +135,47 @@ public final class CoverLetterReview {
             }
         }
 
+        for (String word : findWordsNotIn(letter, ROLE_WORDS, profile)) {
+            warnings.add("„" + word + "“: Stimmt deine Rolle so? Dein Profil sagt das nicht.");
+        }
+
+        for (String word : findWordsNotIn(letter, ACTIVITY_WORDS, profile)) {
+            warnings.add("„" + word + "“ steht nicht in deinem Profil.");
+        }
+
+        for (String word : findWordsNotIn(letter, COMMITMENT_WORDS, profile)) {
+            warnings.add("„" + word + "“ ist eine Zusage in deinem Namen. "
+                    + "Behalte sie nur, wenn du sie wirklich geben willst.");
+        }
+
+        for (String phrase : findWordsNotIn(letter, GENERIC_PHRASES, "")) {
+            warnings.add("„" + phrase + "“ klingt nach Floskel. Besser konkret mit einem Beispiel aus deinem Profil.");
+        }
+
         List<String> result = new ArrayList<>(warnings);
         return result.size() > MAX_WARNINGS ? List.copyOf(result.subList(0, MAX_WARNINGS)) : List.copyOf(result);
+    }
+
+    /**
+     * Finds each stem in the letter and returns the full word as written
+     * ("Rufbereitschaften" for "rufbereitschaft"), unless the stem occurs in
+     * the given source text.
+     */
+    private static List<String> findWordsNotIn(String letter, List<String> stems, String source) {
+        List<String> found = new ArrayList<>();
+        for (String stem : stems) {
+            if (source.contains(stem)) {
+                continue;
+            }
+            Matcher matcher = Pattern.compile(
+                    "(?<![\\p{L}])" + Pattern.quote(stem) + "[\\p{L}-]*",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+            ).matcher(letter);
+            if (matcher.find()) {
+                found.add(matcher.group());
+            }
+        }
+        return found;
     }
 
     private static int countUppercase(String word) {

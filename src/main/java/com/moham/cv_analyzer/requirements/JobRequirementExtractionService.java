@@ -31,6 +31,10 @@ public class JobRequirementExtractionService {
             - One entry per distinct requirement. Split a list of separate skills
               ("Java, SQL und HTML") into separate entries. Keep alternatives together
               ("Informatik-Studium oder entsprechende Berufserfahrung").
+            - Keep everything the advertisement attaches to a requirement. For
+              "COBOL-Kenntnisse und Mainframe-Umgebung (z. B. Jobsteuerung)" write one entry
+              "COBOL und Mainframe-Umgebung (z. B. Jobsteuerung)" or two entries, never
+              "COBOL" alone.
             - priority:
               MUST for required qualifications (e.g. "setzen voraus", "bringst mit",
               "sehr gute Kenntnisse", "required", or listed as a requirement without softening).

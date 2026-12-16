@@ -9,10 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CoverLetterReviewTest {
 
-    private static final String SOURCES = """
+    private static final String PROFILE = """
             {"skills":["Java","Spring Boot","PostgreSQL","JUnit"],
              "experiences":[{"company":"ISO Public Services","responsibilities":["Release-Zeit um 30 % verkürzt"]}]}
+            """;
+
+    private static final String AD = """
             Java-Entwickler (w/m/d) bei INFOLOG für die INFOLOG TAX SUITE. SQL-Datenbanken.
+            Du bist bereit, Rufbereitschaften zu übernehmen und führst Code-Reviews durch.
             """;
 
     @Test
@@ -30,7 +34,8 @@ class CoverLetterReviewTest {
         List<String> warnings = CoverLetterReview.findUnsupportedClaims(
                 "Die Wartungszeit sank um 40 %, die Release-Zeit um 30 %. "
                         + "Ich habe über 50 Prozeduren migriert.",
-                SOURCES
+                PROFILE,
+                AD
         );
 
         assertEquals(2, warnings.size(), warnings.toString());
@@ -43,7 +48,8 @@ class CoverLetterReviewTest {
         List<String> warnings = CoverLetterReview.findUnsupportedClaims(
                 "Für die INFOLOG TAX SUITE bringe ich Java, JUnit, PostgreSQL, "
                         + "SonarQube und ein ISTQB-Zertifikat mit. CI/CD und IT-Projekte kenne ich.",
-                SOURCES
+                PROFILE,
+                AD
         );
 
         assertEquals(
@@ -59,7 +65,8 @@ class CoverLetterReviewTest {
     void reportsNothingForADocumentedLetter() {
         assertTrue(CoverLetterReview.findUnsupportedClaims(
                 "Bei ISO Public Services habe ich mit Java und Spring Boot gearbeitet.",
-                SOURCES
+                PROFILE,
+                AD
         ).isEmpty());
     }
 
@@ -67,10 +74,59 @@ class CoverLetterReviewTest {
     void reportsAnApproximatePercentageOnlyOnce() {
         List<String> warnings = CoverLetterReview.findUnsupportedClaims(
                 "Die Wartungszeit sank um rund 40 %.",
-                SOURCES
+                PROFILE,
+                AD
         );
 
         assertEquals(1, warnings.size(), warnings.toString());
         assertTrue(warnings.get(0).contains("40 %"));
+    }
+
+    @Test
+    void flagsOverstatedRoleAddedActivitiesAndCommitmentsEvenIfTheAdMentionsThem() {
+        List<String> warnings = CoverLetterReview.findUnsupportedClaims(
+                "Bei ISO Public Services war ich maßgeblich an der Konzeption beteiligt. "
+                        + "Mein Wissen teile ich in Code-Reviews und Workshops. "
+                        + "Rufbereitschaften übernehme ich gern.",
+                PROFILE,
+                AD
+        );
+
+        assertEquals(
+                List.of(
+                        "„maßgeblich“: Stimmt deine Rolle so? Dein Profil sagt das nicht.",
+                        "„Konzeption“: Stimmt deine Rolle so? Dein Profil sagt das nicht.",
+                        "„Workshops“ steht nicht in deinem Profil.",
+                        "„Code-Reviews“ steht nicht in deinem Profil.",
+                        "„Rufbereitschaften“ ist eine Zusage in deinem Namen. "
+                                + "Behalte sie nur, wenn du sie wirklich geben willst."
+                ),
+                warnings
+        );
+    }
+
+    @Test
+    void acceptsActivitiesAndCommitmentsThatTheProfileDocuments() {
+        String profile = """
+                {"responsibilities":["Workshops zu Clean Code geleitet","Teilnahme an der Rufbereitschaft"]}
+                """;
+
+        assertTrue(CoverLetterReview.findUnsupportedClaims(
+                "Ich habe Workshops zu Clean Code geleitet und war Teil der Rufbereitschaft.",
+                profile,
+                AD
+        ).isEmpty());
+    }
+
+    @Test
+    void flagsGenericPhrases() {
+        List<String> warnings = CoverLetterReview.findUnsupportedClaims(
+                "Ich bin überzeugt, dass ich mich nahtlos einfüge und gewinnbringend beitrage.",
+                PROFILE,
+                AD
+        );
+
+        assertEquals(3, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).startsWith("„Ich bin überzeugt“ klingt nach Floskel"));
     }
 }

@@ -904,11 +904,18 @@
 }
 
 .card .requirement-group h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 10px;
   font-size: 15px;
+}
+
+.requirement-count {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+
+/* Text, der nur beim Kopieren gebraucht wird (Trennzeichen). */
+.copy-separator {
+  font-size: 0;
 }
 
 .requirement-count {
