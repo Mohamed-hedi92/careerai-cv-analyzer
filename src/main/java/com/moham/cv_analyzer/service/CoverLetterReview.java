@@ -43,7 +43,9 @@ public final class CoverLetterReview {
     /** Activities the model likes to add. Checked against the profile. */
     private static final List<String> ACTIVITY_WORDS = List.of(
             "workshop", "code-review", "code review", "mentor", "schulung", "vortr",
-            "teamleitung", "teamlead", "projektleitung", "führungsverantwortung");
+            "teamleitung", "teamlead", "projektleitung", "führungsverantwortung",
+            // Working methods: job ads ask for them, the model likes to claim them.
+            "agil", "scrum", "kanban");
 
     /** Promises in the candidate's name. Checked against the profile. */
     private static final List<String> COMMITMENT_WORDS = List.of(
@@ -184,6 +186,62 @@ public final class CoverLetterReview {
         findWordsNotIn(letter, COMMITMENT_WORDS, profile).forEach(w -> issues.add(new Issue(w, IssueKind.COMMITMENT)));
         findWordsNotIn(letter, GENERIC_PHRASES, "").forEach(w -> issues.add(new Issue(w, IssueKind.PHRASE)));
         return List.copyOf(issues);
+    }
+
+    /** Sentence end inside a line: ". " followed by an upper-case letter. */
+    private static final Pattern SENTENCE_BREAK = Pattern.compile("(?<=[.!?])[ \\t]+(?=\\p{Lu})");
+
+    /** Shorter repeats ("Mit freundlichen Grüßen") are left alone. */
+    static final int MIN_REPEAT_LENGTH = 40;
+
+    /** How many leading words of a sentence may differ ("Dort habe ich ..."). */
+    private static final int MAX_DIFFERING_LEADING_WORDS = 3;
+
+    /**
+     * Removes sentences whose content already appears in an earlier sentence.
+     * The correction round sometimes merges a fixed sentence with the next
+     * one and keeps the next one as well:
+     * "... habe 50 Prozeduren migriert, was X reduzierte. Dort habe ich
+     * Prozeduren migriert, was X reduzierte." The second sentence goes.
+     */
+    public static String removeRepeatedSentences(String letter) {
+        if (letter == null || letter.isBlank()) {
+            return letter;
+        }
+        StringBuilder seen = new StringBuilder();
+        List<String> lines = new ArrayList<>();
+        for (String line : letter.split("\\n", -1)) {
+            List<String> kept = new ArrayList<>();
+            for (String sentence : SENTENCE_BREAK.split(line)) {
+                String normalized = normalizeSentence(sentence);
+                if (isRepeat(normalized, seen)) {
+                    continue;
+                }
+                kept.add(sentence);
+                seen.append(normalized).append(' ');
+            }
+            lines.add(String.join(" ", kept));
+        }
+        return String.join("\n", lines);
+    }
+
+    private static boolean isRepeat(String normalized, CharSequence seen) {
+        String[] words = normalized.split(" ");
+        for (int skip = 0; skip <= MAX_DIFFERING_LEADING_WORDS && skip < words.length; skip++) {
+            String tail = String.join(" ", java.util.Arrays.copyOfRange(words, skip, words.length));
+            if (tail.length() >= MIN_REPEAT_LENGTH && seen.toString().contains(tail)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String normalizeSentence(String sentence) {
+        return normalizeTypography(sentence)
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[\\s\u00a0]+", " ")
+                .replaceAll("[.!?;:]+$", "")
+                .trim();
     }
 
     /**

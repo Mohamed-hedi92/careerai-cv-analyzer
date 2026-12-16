@@ -55,6 +55,10 @@ public class CoverLetterService {
           "Konzeption", "Leitung") unless the profile says so.
         - Do not add activities that the profile does not mention, such as
           workshops, code reviews, mentoring, talks or training others.
+        - Working methods the advertisement asks for (agile, Scrum, Kanban,
+          DevOps) are requirements, not facts about the candidate. Claim them
+          only if the profile mentions them; otherwise treat them like any
+          other missing requirement.
         - Participation in a coaching, training or job-search programme is not
           employment. Never present it as work experience or as work done for
           the organisation that runs the programme.
@@ -286,8 +290,10 @@ public class CoverLetterService {
         }
         issues.addAll(unsupported);
 
-        // 2. One correction round for all of them.
-        String letter = refiner.revise(draft, profileJson, issues);
+        // 2. One correction round for all of them. It sometimes keeps a
+        //    sentence it has already merged into the previous one.
+        String letter = CoverLetterReview.removeRepeatedSentences(
+                refiner.revise(draft, profileJson, issues));
 
         List<String> corrections = new ArrayList<>();
         if (!letter.equals(draft)) {

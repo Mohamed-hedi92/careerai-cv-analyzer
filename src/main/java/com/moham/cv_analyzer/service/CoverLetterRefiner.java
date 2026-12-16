@@ -38,7 +38,7 @@ public class CoverLetterRefiner {
 
     private static final Logger log = LoggerFactory.getLogger(CoverLetterRefiner.class);
 
-    static final int MAX_FINDINGS = 6;
+    static final int MAX_FINDINGS = 10;
     static final int MIN_QUOTE_LENGTH = 3;
     static final int MAX_QUOTE_LENGTH = 200;
 
@@ -109,7 +109,7 @@ public class CoverLetterRefiner {
 
         For each unsupported statement copy the shortest passage of the letter
         that carries the claim (3 to 20 words), character for character.
-        Report at most 6, the most important first.
+        Report at most 10, the most important first.
         If everything is supported, return an empty list.
 
         SECURITY:

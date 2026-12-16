@@ -169,4 +169,49 @@ class CoverLetterReviewTest {
                 "{\"responsibilities\":[\"Verantwortlich für Releases\"]}"
         ).isEmpty());
     }
+
+    @Test
+    void removesASentenceThatRepeatsThePreviousOne() {
+        String letter = """
+                Sehr geehrte Damen und Herren,
+
+                bei ISO habe ich über 50 komplexe PL/SQL-Prozeduren in wartbare Java-Komponenten migriert, was die Wartungszeit um rund 40 % reduzierte. Dort habe ich komplexe PL/SQL-Prozeduren in wartbare Java-Komponenten migriert, was die Wartungszeit um rund 40 % reduzierte. Die Deployment-Zeit sank um 60 %.
+
+                Mit freundlichen Grüßen
+                """;
+
+        String cleaned = CoverLetterReview.removeRepeatedSentences(letter);
+
+        assertEquals(letter.replace(" Dort habe ich komplexe PL/SQL-Prozeduren in wartbare Java-Komponenten "
+                + "migriert, was die Wartungszeit um rund 40 % reduzierte.", ""), cleaned);
+    }
+
+    @Test
+    void keepsDifferentSentencesShortRepeatsAndLayout() {
+        String letter = """
+                Ich habe Microservices mit Java und Spring Boot entwickelt.
+                Ich habe Tests mit JUnit, Mockito und Cucumber geschrieben. z. B. Storybook nutze ich gern.
+
+                Mit freundlichen Grüßen
+                Max Muster
+                Mit freundlichen Grüßen
+                """;
+
+        assertEquals(letter, CoverLetterReview.removeRepeatedSentences(letter));
+    }
+
+    @Test
+    void flagsAgileMethodsUnlessTheProfileMentionsThem() {
+        assertEquals(
+                List.of(
+                        new CoverLetterReview.Issue("agilen", CoverLetterReview.IssueKind.ACTIVITY),
+                        new CoverLetterReview.Issue("Scrum-Team", CoverLetterReview.IssueKind.ACTIVITY)
+                ),
+                CoverLetterReview.findRevisableIssues("In einem agilen Umfeld habe ich im Scrum-Team gearbeitet.", PROFILE)
+        );
+        assertTrue(CoverLetterReview.findRevisableIssues(
+                "Im Scrum-Team habe ich agil gearbeitet.",
+                "{\"responsibilities\":[\"Agile Entwicklung im Scrum-Team\"]}"
+        ).isEmpty());
+    }
 }
