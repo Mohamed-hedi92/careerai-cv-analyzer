@@ -129,4 +129,24 @@ class CoverLetterReviewTest {
         assertEquals(3, warnings.size(), warnings.toString());
         assertTrue(warnings.get(0).startsWith("„Ich bin überzeugt“ klingt nach Floskel"));
     }
+
+    @Test
+    void returnsRevisableIssuesWithTheirKind() {
+        List<CoverLetterReview.Issue> issues = CoverLetterReview.findRevisableIssues(
+                "Ich war maßgeblich beteiligt, leite Workshops, übernehme Rufbereitschaften "
+                        + "und bin überzeugt: Ich bin überzeugt, das passt nahtlos.",
+                PROFILE
+        );
+
+        assertEquals(
+                List.of(
+                        new CoverLetterReview.Issue("maßgeblich", CoverLetterReview.IssueKind.ROLE),
+                        new CoverLetterReview.Issue("Workshops", CoverLetterReview.IssueKind.ACTIVITY),
+                        new CoverLetterReview.Issue("Rufbereitschaften", CoverLetterReview.IssueKind.COMMITMENT),
+                        new CoverLetterReview.Issue("Ich bin überzeugt", CoverLetterReview.IssueKind.PHRASE),
+                        new CoverLetterReview.Issue("nahtlos", CoverLetterReview.IssueKind.PHRASE)
+                ),
+                issues
+        );
+    }
 }

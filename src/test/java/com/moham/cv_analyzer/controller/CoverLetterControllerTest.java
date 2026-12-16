@@ -105,7 +105,8 @@ class CoverLetterControllerTest {
                 null
         )).thenReturn(new CoverLetterService.CoverLetterResult(
                 "Sehr geehrte Damen und Herren,\n\nich bewerbe mich.",
-                List.of("„ISTQB“ steht weder in deinem Profil noch in der Anzeige.")
+                List.of("„ISTQB“ steht weder in deinem Profil noch in der Anzeige."),
+                List.of("maßgeblich")
         ));
 
         mockMvc.perform(post("/api/cover-letters/generate")
@@ -115,7 +116,8 @@ class CoverLetterControllerTest {
                 .andExpect(jsonPath("$.coverLetter")
                         .value("Sehr geehrte Damen und Herren,\n\nich bewerbe mich."))
                 .andExpect(jsonPath("$.warnings[0]")
-                        .value("„ISTQB“ steht weder in deinem Profil noch in der Anzeige."));
+                        .value("„ISTQB“ steht weder in deinem Profil noch in der Anzeige."))
+                .andExpect(jsonPath("$.corrections[0]").value("maßgeblich"));
 
         verify(coverLetterService).generate(
                 1L,
@@ -233,7 +235,7 @@ class CoverLetterControllerTest {
                 eq("Java Backend Developer"),
                 eq("de"),
                 any()
-        )).thenReturn(new CoverLetterService.CoverLetterResult("Text", List.of()));
+        )).thenReturn(new CoverLetterService.CoverLetterResult("Text", List.of(), List.of()));
 
         mockMvc.perform(post("/api/cover-letters/generate")
                         .contentType("application/json")

@@ -1020,6 +1020,12 @@
   border-color: #f3dfa6;
 }
 
+.cover-corrections {
+  margin-top: 18px;
+  background: #eef8f1;
+  border-color: #bfe3cb;
+}
+
 .cover-warnings ul {
   margin: 8px 0 0;
   padding-left: 18px;

@@ -135,6 +135,7 @@ export default function App() {
   const [coverError, setCoverError] = useState('');
   const [coverCopied, setCoverCopied] = useState(false);
   const [coverWarnings, setCoverWarnings] = useState([]);
+  const [coverCorrections, setCoverCorrections] = useState([]);
   // Erkannte Anforderungen gelten nur für genau den Anzeigentext,
   // aus dem sie stammen (coverRequirementsAd).
   const [coverRequirements, setCoverRequirements] = useState(null);
@@ -257,6 +258,7 @@ export default function App() {
       setCoverError('');
       setCoverCopied(false);
       setCoverWarnings([]);
+      setCoverCorrections([]);
       setCoverRequirements(null);
       setCoverRequirementsAd('');
 
@@ -609,6 +611,7 @@ export default function App() {
     setCoverRequirementsAd(jobAdvertisement);
     setCoverLetter('');
     setCoverWarnings([]);
+    setCoverCorrections([]);
     setCoverError('');
     setActivePage('cover-letter');
   }
@@ -678,6 +681,7 @@ export default function App() {
     setCoverError('');
     setCoverCopied(false);
     setCoverWarnings([]);
+    setCoverCorrections([]);
 
     if (!profileId || !profileConfirmed) {
       setCoverError('Bitte bestätige zuerst dein CV-Profil.');
@@ -723,6 +727,7 @@ export default function App() {
       const data = await res.json();
       setCoverLetter(data.coverLetter || '');
       setCoverWarnings(Array.isArray(data.warnings) ? data.warnings : []);
+      setCoverCorrections(Array.isArray(data.corrections) ? data.corrections : []);
     } catch (err) {
       setCoverError(
         err.message || 'Beim Erstellen ist ein Fehler aufgetreten.'
@@ -1910,6 +1915,23 @@ export default function App() {
                       aria-label="Erstelltes Anschreiben"
                     />
                   </div>
+
+                  {coverCorrections.length > 0 && (
+                    <div className="info-section cover-corrections">
+                      <div className="info-icon">✓</div>
+
+                      <div>
+                        <h3>Automatisch korrigiert</h3>
+
+                        <p>
+                          Diese Stellen aus dem ersten Entwurf wurden
+                          umformuliert oder entfernt, weil dein Profil sie
+                          nicht belegt oder sie nach Floskel klangen:{' '}
+                          {coverCorrections.map((text) => `„${text}“`).join(', ')}
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   {coverWarnings.length > 0 && (
                     <div className="info-section cover-warnings">
