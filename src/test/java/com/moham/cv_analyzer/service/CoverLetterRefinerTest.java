@@ -56,10 +56,10 @@ class CoverLetterRefinerTest {
     }
 
     @Test
-    void returnsAtMostSixFindings() throws Exception {
+    void returnsAtMostMaxFindings() throws Exception {
         StringBuilder json = new StringBuilder("{\"unsupported\":[");
         StringBuilder letter = new StringBuilder();
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < CoverLetterRefiner.MAX_FINDINGS + 3; i++) {
             letter.append("Satz Nummer ").append(i).append(" erfunden. ");
             json.append(i == 0 ? "" : ",").append("{\"quote\":\"Satz Nummer ").append(i).append(" erfunden\"}");
         }
