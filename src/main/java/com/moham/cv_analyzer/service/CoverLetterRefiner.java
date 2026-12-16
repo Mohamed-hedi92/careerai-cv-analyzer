@@ -1,7 +1,6 @@
 package com.moham.cv_analyzer.service;
 
 import com.moham.cv_analyzer.llm.LlmChatClient;
-import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.requirements.RequirementGrounding;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +29,11 @@ import java.util.UUID;
  *
  * Both steps are best effort: if the model is unavailable or answers
  * nonsense, the letter is returned as it was.
+ *
+ * <p>Both steps come right after the generation call. With a small
+ * tokens-per-minute limit (Groq free tier) the provider then often answers
+ * 429 with a short retry-after. In that case the step waits once, up to
+ * {@link #MAX_RETRY_WAIT_SECONDS}, and tries again.
  */
 @Component
 public class CoverLetterRefiner {
@@ -43,6 +47,16 @@ public class CoverLetterRefiner {
     /** A revision that shrinks or grows the letter this much is not a small fix. */
     static final double MIN_LENGTH_RATIO = 0.6;
     static final double MAX_LENGTH_RATIO = 1.15;
+
+    /** Longest provider-requested wait we accept before one retry. */
+    static final double MAX_RETRY_WAIT_SECONDS = 30;
+
+    /** Waiting is replaceable so tests do not sleep. */
+    interface Sleeper {
+        void sleep(long millis) throws InterruptedException;
+    }
+
+    Sleeper sleeper = Thread::sleep;
 
     static final String REVISION_PROMPT = """
         You revise a cover letter that was written from a confirmed CV profile.
@@ -155,8 +169,10 @@ public class CoverLetterRefiner {
 
         String revised;
         try {
-            revised = llmChatClient.complete(REVISION_PROMPT, message.toString(), 0.2, revisionMaxTokens, false);
-        } catch (LlmUnavailableException | LlmAnalysisService.RateLimitException e) {
+            revised = completeWithOneRetry(REVISION_PROMPT, message.toString(), 0.2, revisionMaxTokens, false);
+        } catch (RuntimeException e) {
+            // Best effort: any failure (limit, network, 4xx, empty answer)
+            // keeps the draft instead of failing the whole letter.
             log.info("Cover letter revision skipped: {}", e.getClass().getSimpleName());
             return letter;
         }
@@ -187,8 +203,8 @@ public class CoverLetterRefiner {
 
         String answer;
         try {
-            answer = llmChatClient.complete(FACT_CHECK_PROMPT, message, 0.0, factCheckMaxTokens, true);
-        } catch (LlmUnavailableException | LlmAnalysisService.RateLimitException e) {
+            answer = completeWithOneRetry(FACT_CHECK_PROMPT, message, 0.0, factCheckMaxTokens, true);
+        } catch (RuntimeException e) {
             log.info("Cover letter fact check skipped: {}", e.getClass().getSimpleName());
             return new FactCheck(List.of(), false);
         }
@@ -202,6 +218,28 @@ public class CoverLetterRefiner {
         }
 
         return new FactCheck(groundedQuotes(parsed, letter), true);
+    }
+
+    private String completeWithOneRetry(
+            String systemPrompt, String userMessage, double temperature, int maxTokens, boolean json
+    ) {
+        try {
+            return llmChatClient.complete(systemPrompt, userMessage, temperature, maxTokens, json);
+        } catch (LlmAnalysisService.RateLimitException e) {
+            Double wait = e.retryAfterSeconds();
+            if (wait == null || wait > MAX_RETRY_WAIT_SECONDS) {
+                throw e;
+            }
+            log.info("AI limit reached; retrying once in {} s.", wait);
+            try {
+                // A little extra so the provider's window has really moved on.
+                sleeper.sleep(Math.round(wait * 1000) + 500);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw e;
+            }
+            return llmChatClient.complete(systemPrompt, userMessage, temperature, maxTokens, json);
+        }
     }
 
     /** Keeps quotes that occur in the letter, in the letter's own spelling. */
