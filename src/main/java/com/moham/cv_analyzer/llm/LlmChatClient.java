@@ -28,11 +28,12 @@ import java.util.Map;
  *       request thread forever.</li>
  *   <li>Error translation: 429 → {@link LlmAnalysisService.RateLimitException},
  *       network errors, timeouts and 5xx → {@link LlmUnavailableException},
- *       other 4xx and empty answers → {@link IllegalStateException}.</li>
+ *       other 4xx → {@link IllegalStateException}, empty or unreadable
+ *       answers → {@link LlmResponseException}.</li>
  * </ul>
  *
- * <p>Used by the requirement extractor and the cover letter. The analysis and
- * the CV extraction still have their own client and move here later.
+ * <p>Used by every AI feature: analysis, CV extraction, requirement
+ * extractor and cover letter.
  */
 @Component
 public class LlmChatClient {
@@ -162,7 +163,7 @@ public class LlmChatClient {
 
     private String extractContent(byte[] responseBytes) {
         if (responseBytes == null || responseBytes.length == 0) {
-            throw new IllegalStateException("The AI provider returned an empty response.");
+            throw new LlmResponseException("The AI provider returned an empty response.");
         }
 
         ChatResponse response;
@@ -172,7 +173,7 @@ public class LlmChatClient {
                     ChatResponse.class
             );
         } catch (Exception e) {
-            throw new IllegalStateException("The AI provider returned an unreadable response.", e);
+            throw new LlmResponseException("The AI provider returned an unreadable response.", e);
         }
 
         if (response == null
@@ -182,7 +183,7 @@ public class LlmChatClient {
                 || response.choices().get(0).message() == null
                 || response.choices().get(0).message().content() == null
                 || response.choices().get(0).message().content().isBlank()) {
-            throw new IllegalStateException("The AI provider returned an empty response.");
+            throw new LlmResponseException("The AI provider returned an empty response.");
         }
 
         return response.choices().get(0).message().content().trim();

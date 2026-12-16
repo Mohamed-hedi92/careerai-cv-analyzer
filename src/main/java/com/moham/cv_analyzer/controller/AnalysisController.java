@@ -104,6 +104,8 @@ public class AnalysisController {
 }*/
 package com.moham.cv_analyzer.controller;
 
+import com.moham.cv_analyzer.llm.LlmResponseException;
+import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.model.AnalysisResult;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
 import com.moham.cv_analyzer.service.PdfExtractionService;
@@ -120,6 +122,8 @@ import java.util.Map;
 public class AnalysisController {
 
     private static final Logger log = LoggerFactory.getLogger(AnalysisController.class);
+
+    static final String INCOMPLETE_ANSWER = "The AI answer was incomplete. Please try again.";
 
     private final PdfExtractionService pdfService;
     private final LlmAnalysisService llmService;
@@ -167,8 +171,14 @@ public class AnalysisController {
             }
             AnalysisResult result = llmService.analyze(cvText, jobAd);
             return ResponseEntity.ok(result);
-        } catch (LlmAnalysisService.RateLimitException e) { // ← NEU: 429 an den Client durchreichen
+        } catch (LlmAnalysisService.RateLimitException e) {
             return ResponseEntity.status(429).body(Map.of("error", e.getMessage()));
+        } catch (LlmUnavailableException e) {
+            log.warn("Analysis: AI service unavailable: {}", e.getMessage());
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (LlmResponseException e) {
+            log.warn("Analysis: unusable AI answer: {}", e.getMessage());
+            return ResponseEntity.status(502).body(Map.of("error", INCOMPLETE_ANSWER));
         } catch (Exception e) {
             log.error("Analysis failed", e);
             return ResponseEntity.internalServerError().body(Map.of("error", "Analysis failed. Please try again."));

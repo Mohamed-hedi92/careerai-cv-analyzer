@@ -4,6 +4,8 @@ package com.moham.cv_analyzer.controller;
 import com.moham.cv_analyzer.dto.CvProfileSummary;
 import com.moham.cv_analyzer.model.CvProfile;
 import com.moham.cv_analyzer.model.CvProfileDraft;
+import com.moham.cv_analyzer.llm.LlmResponseException;
+import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.service.CvProfileExtractionService;
 import com.moham.cv_analyzer.service.CvProfileService;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
@@ -91,6 +93,16 @@ public class CvProfileController {
                             "error",
                             "AI service limit reached. Please try again later."
                     ));
+
+        } catch (LlmUnavailableException e) {
+            log.warn("CV extraction: AI service unavailable: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", e.getMessage()));
+
+        } catch (LlmResponseException e) {
+            log.warn("CV extraction: unusable AI answer: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                    .body(Map.of("error", "The AI answer was incomplete. Please try again."));
 
         } catch (IOException | IllegalArgumentException e) {
             log.warn("CV extraction input error: {}", e.getMessage());
