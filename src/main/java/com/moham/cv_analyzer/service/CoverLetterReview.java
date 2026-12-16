@@ -38,7 +38,7 @@ public final class CoverLetterReview {
 
     /** Words that overstate the candidate's role. Checked against the profile. */
     private static final List<String> ROLE_WORDS = List.of(
-            "maßgeblich", "federführend", "konzeption", "leitend", "hauptverantwortlich", "verantwort");
+            "maßgeblich", "federführend", "konzeption", "leitend", "hauptverantwortlich", "verantwortete", "verantwortlich");
 
     /** Activities the model likes to add. Checked against the profile. */
     private static final List<String> ACTIVITY_WORDS = List.of(

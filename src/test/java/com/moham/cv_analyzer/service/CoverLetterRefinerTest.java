@@ -148,46 +148,89 @@ class CoverLetterRefinerTest {
             new CoverLetterReview.Issue("maßgeblich", CoverLetterReview.IssueKind.ROLE),
             new CoverLetterReview.Issue("Rufbereitschaften", CoverLetterReview.IssueKind.COMMITMENT));
 
-    @Test
-    void acceptsARevisionThatOnlyChangesFlaggedSentences() {
-        String revised = DRAFT
-                .replace("ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.",
-                        "ich habe PL/SQL-Prozeduren nach Java migriert.")
-                .replace(" Rufbereitschaften übernehme ich gern.", "");
-
-        assertEquals(null, CoverLetterRefiner.changedBeyondFlaggedSentences(DRAFT, revised, ISSUES));
+    private static List<CoverLetterRefiner.FlaggedSentence> flagged() {
+        return CoverLetterRefiner.flaggedSentences(DRAFT, ISSUES);
     }
 
     @Test
-    void rejectsARevisionThatDropsAnUnflaggedParagraph() {
-        String revised = DRAFT
-                .replace("ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.",
-                        "ich habe PL/SQL-Prozeduren nach Java migriert.")
-                .replace("Ich habe einen Bachelor in Wirtschaftsinformatik und spreche Deutsch auf C1-Niveau.", "");
-
-        assertTrue(CoverLetterRefiner.changedBeyondFlaggedSentences(DRAFT, revised, ISSUES)
-                .startsWith("1 sentence(s) without a flagged passage"));
+    void findsTheSentencesWithFlaggedPassages() {
+        assertEquals(
+                List.of(
+                        new CoverLetterRefiner.FlaggedSentence(
+                                "ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.",
+                                List.of("[ROLE] maßgeblich")),
+                        new CoverLetterRefiner.FlaggedSentence(
+                                "Rufbereitschaften übernehme ich gern.",
+                                List.of("[COMMITMENT] Rufbereitschaften"))
+                ),
+                flagged()
+        );
     }
 
     @Test
-    void rejectsARevisionThatAddsNewClaims() {
-        String revised = DRAFT
-                .replace("ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.",
-                        "ich habe PL/SQL-Prozeduren nach Java migriert. Dabei habe ich Team-Coachings geleitet. "
-                                + "Außerdem habe ich Dokumentationen geschrieben.");
+    void replacesAndDeletesOnlyTheFlaggedSentences() {
+        String revised = CoverLetterRefiner.applyReplacementsFromJson(DRAFT, "{}", flagged(), """
+                {"replacements":[
+                  {"id":1,"text":"ich habe PL/SQL-Prozeduren nach Java migriert."},
+                  {"id":2,"text":""}
+                ]}
+                """);
 
-        assertTrue(CoverLetterRefiner.changedBeyondFlaggedSentences(DRAFT, revised, ISSUES)
-                .contains("new sentence(s)"));
+        assertEquals("""
+                Sehr geehrte Damen und Herren,
+
+                ich habe PL/SQL-Prozeduren nach Java migriert.
+
+                Ich habe einen Bachelor in Wirtschaftsinformatik und spreche Deutsch auf C1-Niveau.
+                """, revised);
     }
 
     @Test
-    void reviseKeepsTheDraftWhenTheGuardRejects() {
+    void deletingTheOnlySentenceOfAParagraphLeavesNoExtraBlankLines() {
+        String letter = "Guten Tag,\n\nRufbereitschaften übernehme ich gern.\n\nMit freundlichen Grüßen\n";
+        List<CoverLetterRefiner.FlaggedSentence> flagged = CoverLetterRefiner.flaggedSentences(letter, ISSUES);
+
+        assertEquals("Guten Tag,\n\nMit freundlichen Grüßen\n",
+                CoverLetterRefiner.applyReplacementsFromJson(letter, "{}", flagged,
+                        "{\"replacements\":[{\"id\":1,\"text\":\"\"}]}"));
+    }
+
+    @Test
+    void skipsReplacementsWithNewProblemsUnknownIdsOrTooMuchText() {
+        String revised = CoverLetterRefiner.applyReplacementsFromJson(DRAFT, "{}", flagged(), """
+                {"replacements":[
+                  {"id":1,"text":"ich war federführend an der Migration beteiligt."},
+                  {"id":2,"text":"Ich arbeite gern im Team. Ich lerne schnell. Ich bin zuverlässig. Ich bin flexibel."},
+                  {"id":7,"text":"Unbekannt."},
+                  null
+                ]}
+                """);
+
+        assertEquals(DRAFT, revised);
+    }
+
+    @Test
+    void keepsTheLetterWhenTheAnswerIsNotUsable() {
+        assertEquals(DRAFT, CoverLetterRefiner.applyReplacementsFromJson(DRAFT, "{}", flagged(), "{}"));
+
         LlmChatClient client = mock(LlmChatClient.class);
-        when(client.complete(anyString(), anyString(), anyDouble(), anyInt(), anyBoolean()))
-                .thenReturn(DRAFT.replace("ich war maßgeblich", "ich war")
-                        .replace("spreche Deutsch auf C1-Niveau", "spreche sehr gut Deutsch"));
-        CoverLetterRefiner refiner = new CoverLetterRefiner(client, 4096, 4096, true, false);
+        when(client.complete(anyString(), anyString(), anyDouble(), anyInt(), anyBoolean())).thenReturn("not json");
+        assertSame(DRAFT, new CoverLetterRefiner(client, 4096, 4096, true, false).revise(DRAFT, "{}", ISSUES));
+    }
 
-        assertSame(DRAFT, refiner.revise(DRAFT, "{}", ISSUES));
+    @Test
+    void sendsOnlyTheFlaggedSentencesWithTheirProblems() {
+        LlmChatClient client = mock(LlmChatClient.class);
+        org.mockito.ArgumentCaptor<String> message = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(client.complete(anyString(), message.capture(), anyDouble(), anyInt(), anyBoolean()))
+                .thenReturn("{\"replacements\":[]}");
+
+        new CoverLetterRefiner(client, 4096, 4096, true, false).revise(DRAFT, "{}", ISSUES);
+
+        assertTrue(message.getValue().contains(
+                "[1] ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.\n"
+                        + "    problems: [ROLE] maßgeblich"));
+        assertTrue(message.getValue().contains("[2] Rufbereitschaften übernehme ich gern."));
+        assertTrue(!message.getValue().contains("[3]"));
     }
 }

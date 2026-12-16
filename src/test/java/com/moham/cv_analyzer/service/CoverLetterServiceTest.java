@@ -237,7 +237,9 @@ class CoverLetterServiceTest {
         when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(DRAFT);
         ArgumentCaptor<String> revisionMessage = ArgumentCaptor.forClass(String.class);
         when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), revisionMessage.capture(),
-                eq(0.2), eq(4096), eq(false))).thenReturn(REVISED);
+                eq(0.2), eq(4096), eq(true))).thenReturn("""
+                {"replacements":[{"id":1,"text":"Ich habe an der Migration mitgearbeitet."},{"id":2,"text":""}]}
+                """);
 
         CoverLetterService.CoverLetterResult result =
                 withRevision.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
@@ -245,9 +247,8 @@ class CoverLetterServiceTest {
         assertEquals(REVISED, result.coverLetter());
         assertEquals(List.of("maßgeblich", "Rufbereitschaften"), result.corrections());
         assertTrue(result.warnings().isEmpty(), result.warnings().toString());
-        assertTrue(revisionMessage.getValue().contains("- [ROLE] \"maßgeblich\""));
-        assertTrue(revisionMessage.getValue().contains("- [COMMITMENT] \"Rufbereitschaften\""));
-        assertTrue(revisionMessage.getValue().contains(DRAFT));
+        assertTrue(revisionMessage.getValue().contains("problems: [ROLE] maßgeblich"));
+        assertTrue(revisionMessage.getValue().contains("problems: [COMMITMENT] Rufbereitschaften"));
     }
 
     @Test
@@ -265,12 +266,14 @@ class CoverLetterServiceTest {
     }
 
     @Test
-    void keepsDraftWhenRevisionRewritesTooMuch() {
+    void keepsSentenceWhenReplacementHasNewProblems() {
         givenConfirmedProfile();
         CoverLetterService withRevision = service(true, false);
         when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(DRAFT);
         when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), anyString(),
-                eq(0.2), eq(4096), eq(false))).thenReturn("Kurz.");
+                eq(0.2), eq(4096), eq(true))).thenReturn("""
+                {"replacements":[{"id":1,"text":"Ich war federführend an der Migration beteiligt."}]}
+                """);
 
         CoverLetterService.CoverLetterResult result =
                 withRevision.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
@@ -286,7 +289,7 @@ class CoverLetterServiceTest {
         CoverLetterService withRevision = service(true, false);
         when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(DRAFT);
         when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), anyString(),
-                eq(0.2), eq(4096), eq(false)))
+                eq(0.2), eq(4096), eq(true)))
                 .thenThrow(new LlmUnavailableException("down", null));
 
         CoverLetterService.CoverLetterResult result =
@@ -351,12 +354,14 @@ class CoverLetterServiceTest {
                 eq(0.0), eq(4096), eq(true))).thenReturn("{\"unsupported\":[{\"quote\":\"asynchrone Messaging-Muster umgesetzt\"}]}");
         ArgumentCaptor<String> revisionMessage = ArgumentCaptor.forClass(String.class);
         when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), revisionMessage.capture(),
-                eq(0.2), eq(4096), eq(false))).thenReturn(revised);
+                eq(0.2), eq(4096), eq(true))).thenReturn("""
+                {"replacements":[{"id":1,"text":"Ich habe Services umgesetzt."}]}
+                """);
 
         CoverLetterService.CoverLetterResult result =
                 full.generate(1L, "user@example.com", "Java-Entwickler in agilen Teams", "de", null);
 
-        assertTrue(revisionMessage.getValue().contains("- [UNSUPPORTED] \"asynchrone Messaging-Muster umgesetzt\""));
+        assertTrue(revisionMessage.getValue().contains("problems: [UNSUPPORTED] asynchrone Messaging-Muster umgesetzt"));
         assertEquals(revised, result.coverLetter());
         assertEquals(List.of("asynchrone Messaging-Muster umgesetzt"), result.corrections());
         assertTrue(result.warnings().isEmpty(), result.warnings().toString());
@@ -374,7 +379,9 @@ class CoverLetterServiceTest {
                 {"unsupported":[{"quote":"asynchrone Messaging-Muster umgesetzt"},{"quote":"Ich war maßgeblich beteiligt"}]}
                 """);
         when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), anyString(),
-                eq(0.2), eq(4096), eq(false))).thenReturn(revised);
+                eq(0.2), eq(4096), eq(true))).thenReturn("""
+                {"replacements":[{"id":2,"text":"Ich war beteiligt."}]}
+                """);
 
         CoverLetterService.CoverLetterResult result =
                 full.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
