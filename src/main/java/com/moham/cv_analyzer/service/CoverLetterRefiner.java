@@ -17,14 +17,12 @@ import java.util.UUID;
  * Two optional AI steps after a cover letter has been generated.
  *
  * <ul>
- *   <li>{@link #revise}: a correction round. The passages that
- *       {@link CoverLetterReview#findRevisableIssues} found (overstated
- *       role, added activities, commitments, generic phrases) go back to
- *       the model with the order to change only those.</li>
  *   <li>{@link #findUnsupportedStatements}: a fact check. The model compares
- *       the letter with the profile and quotes statements without support.
- *       Quotes that do not occur in the letter are dropped. Nothing is
- *       changed; the user sees the quotes as hints.</li>
+ *       the draft with the profile and quotes statements without support.
+ *       Quotes that do not occur in the letter are dropped.</li>
+ *   <li>{@link #revise}: a correction round. The passages that
+ *       {@link CoverLetterReview#findRevisableIssues} and the fact check
+ *       found go back to the model with the order to change only those.</li>
  * </ul>
  *
  * Both steps are best effort: if the model is unavailable or answers
@@ -75,6 +73,9 @@ public class CoverLetterRefiner {
         - PHRASE: a generic phrase. Remove it, or replace it with a concrete
           fact from the profile. If nothing of the sentence is left, remove
           the sentence.
+        - UNSUPPORTED: the profile does not support this statement. Remove it,
+          or reduce it to what the profile does say. If nothing of the
+          sentence is left, remove the sentence.
         - Do not add new facts, numbers, skills, activities or commitments.
         - Keep the language, salutation, contact details, closing and
           paragraph structure.
@@ -100,6 +101,8 @@ public class CoverLetterRefiner {
         DO NOT REPORT:
         - Content of the profile in other words.
         - Statements about the employer, the position or the job advertisement.
+        - Statements that the candidate has not used something yet or lacks
+          experience in it. Admitting a gap is honest and needs no evidence.
         - Motivation, interest, or willingness to learn something new, as long
           as it is not presented as existing experience.
         - Salutation, contact details and closing.

@@ -149,4 +149,24 @@ class CoverLetterReviewTest {
                 issues
         );
     }
+
+    @Test
+    void flagsResponsibilityWordingAndOverclaimedKnowledgeUnlessTheProfileSaysSo() {
+        List<CoverLetterReview.Issue> issues = CoverLetterReview.findRevisableIssues(
+                "Ich verantwortete das Frontend und bringe fundierte Kenntnisse mit.",
+                PROFILE
+        );
+        assertEquals(
+                List.of(
+                        new CoverLetterReview.Issue("verantwortete", CoverLetterReview.IssueKind.ROLE),
+                        new CoverLetterReview.Issue("fundierte Kenntnisse", CoverLetterReview.IssueKind.PHRASE)
+                ),
+                issues
+        );
+
+        assertTrue(CoverLetterReview.findRevisableIssues(
+                "Ich war verantwortlich für das Release.",
+                "{\"responsibilities\":[\"Verantwortlich für Releases\"]}"
+        ).isEmpty());
+    }
 }
