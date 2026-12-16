@@ -4,6 +4,7 @@ import com.moham.cv_analyzer.llm.LlmChatClient;
 import com.moham.cv_analyzer.requirements.RequirementGrounding;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,8 +33,10 @@ import java.util.UUID;
  *
  * <p>Both steps come right after the generation call. With a small
  * tokens-per-minute limit (Groq free tier) the provider then often answers
- * 429 with a short retry-after. In that case the step waits once, up to
- * {@link #MAX_RETRY_WAIT_SECONDS}, and tries again.
+ * 429 with a short retry-after. In that case the step waits and tries
+ * again, up to {@link #MAX_RETRIES} times and {@link #MAX_TOTAL_WAIT_SECONDS}
+ * in total. A separate model ({@code llm.refine-model}) has its own limit
+ * at Groq and avoids most waiting.
  */
 @Component
 public class CoverLetterRefiner {
@@ -50,8 +53,9 @@ public class CoverLetterRefiner {
     /** ... and at most this much longer than the sentence it replaces. */
     static final int MAX_REPLACEMENT_GROWTH = 60;
 
-    /** Longest provider-requested wait we accept before one retry. */
-    static final double MAX_RETRY_WAIT_SECONDS = 30;
+    /** Retries after a 429, and the total time we wait for them. */
+    static final int MAX_RETRIES = 2;
+    static final double MAX_TOTAL_WAIT_SECONDS = 60;
 
     /** Waiting is replaceable so tests do not sleep. */
     interface Sleeper {
@@ -144,24 +148,39 @@ public class CoverLetterRefiner {
     }
 
     private final LlmChatClient llmChatClient;
+    private final String refineModel;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final int revisionMaxTokens;
     private final int factCheckMaxTokens;
     private final boolean revisionEnabled;
     private final boolean factCheckEnabled;
 
+    @Autowired
     public CoverLetterRefiner(
             LlmChatClient llmChatClient,
-            @Value("${llm.max-completion-tokens.cover-letter:4096}") int revisionMaxTokens,
+            @Value("${llm.max-completion-tokens.revision:3072}") int revisionMaxTokens,
             @Value("${llm.max-completion-tokens.fact-check:4096}") int factCheckMaxTokens,
             @Value("${cover-letter.revision.enabled:true}") boolean revisionEnabled,
-            @Value("${cover-letter.fact-check.enabled:true}") boolean factCheckEnabled
+            @Value("${cover-letter.fact-check.enabled:true}") boolean factCheckEnabled,
+            @Value("${llm.refine-model:}") String refineModel
     ) {
         this.llmChatClient = llmChatClient;
+        this.refineModel = refineModel == null || refineModel.isBlank() ? null : refineModel.trim();
         this.revisionMaxTokens = revisionMaxTokens;
         this.factCheckMaxTokens = factCheckMaxTokens;
         this.revisionEnabled = revisionEnabled;
         this.factCheckEnabled = factCheckEnabled;
+    }
+
+    /** Same model for all steps. */
+    CoverLetterRefiner(
+            LlmChatClient llmChatClient,
+            int revisionMaxTokens,
+            int factCheckMaxTokens,
+            boolean revisionEnabled,
+            boolean factCheckEnabled
+    ) {
+        this(llmChatClient, revisionMaxTokens, factCheckMaxTokens, revisionEnabled, factCheckEnabled, null);
     }
 
     /**
@@ -178,18 +197,31 @@ public class CoverLetterRefiner {
             return letter;
         }
 
+        // Only the flagged sentences and their neighbours, not the whole
+        // letter: fewer tokens, so the request fits a small per-minute limit.
+        List<String> all = CoverLetterReview.sentences(letter);
         StringBuilder sentences = new StringBuilder();
+        int searchFrom = 0;
         for (int i = 0; i < flagged.size(); i++) {
-            sentences.append('[').append(i + 1).append("] ").append(flagged.get(i).text()).append('\n')
+            String text = flagged.get(i).text();
+            int at = all.subList(searchFrom, all.size()).indexOf(text);
+            at = at < 0 ? -1 : at + searchFrom;
+            searchFrom = Math.max(searchFrom, at + 1);
+            sentences.append('[').append(i + 1).append("] ").append(text).append('\n')
                     .append("    problems: ").append(String.join(", ", flagged.get(i).problems())).append('\n');
+            if (at > 0) {
+                sentences.append("    sentence before: ").append(all.get(at - 1)).append('\n');
+            }
+            if (at >= 0 && at + 1 < all.size()) {
+                sentences.append("    sentence after: ").append(all.get(at + 1)).append('\n');
+            }
         }
         String message = wrap("profile", profileJson) + "\n\n"
-                + wrap("letter", letter) + "\n\n"
                 + "## SENTENCES TO FIX\n" + wrap("sentences", sentences.toString());
 
         String answer;
         try {
-            answer = completeWithOneRetry(REVISION_PROMPT, message, 0.2, revisionMaxTokens, true);
+            answer = completeWithRetries(REVISION_PROMPT, message, 0.2, revisionMaxTokens, true);
         } catch (RuntimeException e) {
             // Best effort: any failure (limit, network, 4xx, empty answer)
             // keeps the draft instead of failing the whole letter.
@@ -311,7 +343,7 @@ public class CoverLetterRefiner {
 
         String answer;
         try {
-            answer = completeWithOneRetry(FACT_CHECK_PROMPT, message, 0.0, factCheckMaxTokens, true);
+            answer = completeWithRetries(FACT_CHECK_PROMPT, message, 0.0, factCheckMaxTokens, true);
         } catch (RuntimeException e) {
             log.info("Cover letter fact check skipped: {}", e.getClass().getSimpleName());
             return new FactCheck(List.of(), false);
@@ -328,26 +360,35 @@ public class CoverLetterRefiner {
         return new FactCheck(groundedQuotes(parsed, letter), true);
     }
 
-    private String completeWithOneRetry(
+    private String completeWithRetries(
             String systemPrompt, String userMessage, double temperature, int maxTokens, boolean json
     ) {
-        try {
-            return llmChatClient.complete(systemPrompt, userMessage, temperature, maxTokens, json);
-        } catch (LlmAnalysisService.RateLimitException e) {
-            Double wait = e.retryAfterSeconds();
-            if (wait == null || wait > MAX_RETRY_WAIT_SECONDS) {
-                throw e;
-            }
-            log.info("AI limit reached; retrying once in {} s.", wait);
+        double waited = 0;
+        for (int attempt = 0; ; attempt++) {
             try {
-                // A little extra so the provider's window has really moved on.
-                sleeper.sleep(Math.round(wait * 1000) + 500);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw e;
+                return call(systemPrompt, userMessage, temperature, maxTokens, json);
+            } catch (LlmAnalysisService.RateLimitException e) {
+                Double wait = e.retryAfterSeconds();
+                if (attempt >= MAX_RETRIES || wait == null || waited + wait > MAX_TOTAL_WAIT_SECONDS) {
+                    throw e;
+                }
+                log.info("AI limit reached; retry {} in {} s.", attempt + 1, wait);
+                try {
+                    // A little extra so the provider's window has really moved on.
+                    sleeper.sleep(Math.round(wait * 1000) + 500);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+                waited += wait;
             }
-            return llmChatClient.complete(systemPrompt, userMessage, temperature, maxTokens, json);
         }
+    }
+
+    private String call(String systemPrompt, String userMessage, double temperature, int maxTokens, boolean json) {
+        return refineModel == null
+                ? llmChatClient.complete(systemPrompt, userMessage, temperature, maxTokens, json)
+                : llmChatClient.complete(refineModel, systemPrompt, userMessage, temperature, maxTokens, json);
     }
 
     /** Keeps quotes that occur in the letter, in the letter's own spelling. */

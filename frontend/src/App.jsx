@@ -1884,6 +1884,13 @@ export default function App() {
                       ? 'Anschreiben wird erstellt ...'
                       : 'Anschreiben erstellen →'}
                   </button>
+
+                  {coverLoading && (
+                    <p className="cover-requirements-hint">
+                      Entwurf, Faktencheck und Korrektur können zusammen bis
+                      zu zwei Minuten dauern.
+                    </p>
+                  )}
                 </form>
               )}
 

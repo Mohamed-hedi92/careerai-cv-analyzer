@@ -83,8 +83,26 @@ public class LlmChatClient {
             int maxCompletionTokens,
             boolean jsonResponse
     ) {
+        return complete(null, systemPrompt, userMessage, temperature, maxCompletionTokens, jsonResponse);
+    }
+
+    /**
+     * Like {@link #complete(String, String, double, int, boolean)}, with
+     * another model. Providers such as Groq count rate limits per model, so
+     * a second model has its own tokens-per-minute budget.
+     *
+     * @param modelOverride model to use; null or blank means the configured one
+     */
+    public String complete(
+            String modelOverride,
+            String systemPrompt,
+            String userMessage,
+            double temperature,
+            int maxCompletionTokens,
+            boolean jsonResponse
+    ) {
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("model", model);
+        request.put("model", modelOverride == null || modelOverride.isBlank() ? model : modelOverride.trim());
         request.put("temperature", temperature);
         request.put("max_completion_tokens", maxCompletionTokens);
         if (jsonResponse) {

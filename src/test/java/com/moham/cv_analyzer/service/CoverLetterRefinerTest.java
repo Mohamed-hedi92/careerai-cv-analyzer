@@ -231,6 +231,49 @@ class CoverLetterRefinerTest {
                 "[1] ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.\n"
                         + "    problems: [ROLE] maßgeblich"));
         assertTrue(message.getValue().contains("[2] Rufbereitschaften übernehme ich gern."));
+        assertTrue(message.getValue().contains("    sentence before: Sehr geehrte Damen und Herren,"));
+        assertTrue(message.getValue().contains("    sentence after: Rufbereitschaften übernehme ich gern."));
         assertTrue(!message.getValue().contains("[3]"));
+    }
+
+    @Test
+    void retriesTwiceWithinTheTotalWaitBudget() {
+        LlmChatClient client = mock(LlmChatClient.class);
+        when(client.complete(anyString(), anyString(), anyDouble(), anyInt(), anyBoolean()))
+                .thenThrow(new LlmAnalysisService.RateLimitException("limit", 29.0))
+                .thenThrow(new LlmAnalysisService.RateLimitException("limit", 5.0))
+                .thenReturn("{\"unsupported\":[]}");
+        List<Long> sleeps = new ArrayList<>();
+
+        CoverLetterRefiner.FactCheck check =
+                refinerWithRecordedSleeps(client, sleeps).findUnsupportedStatements(LETTER, "{}");
+
+        assertTrue(check.completed());
+        assertEquals(List.of(29500L, 5500L), sleeps);
+    }
+
+    @Test
+    void stopsWhenTheWaitBudgetWouldBeExceeded() {
+        LlmChatClient client = mock(LlmChatClient.class);
+        when(client.complete(anyString(), anyString(), anyDouble(), anyInt(), anyBoolean()))
+                .thenThrow(new LlmAnalysisService.RateLimitException("limit", 40.0))
+                .thenThrow(new LlmAnalysisService.RateLimitException("limit", 30.0));
+        List<Long> sleeps = new ArrayList<>();
+
+        assertTrue(!refinerWithRecordedSleeps(client, sleeps).findUnsupportedStatements(LETTER, "{}").completed());
+        assertEquals(List.of(40500L), sleeps);
+    }
+
+    @Test
+    void usesTheRefineModelWhenConfigured() {
+        LlmChatClient client = mock(LlmChatClient.class);
+        when(client.complete(org.mockito.ArgumentMatchers.eq("small-model"), anyString(), anyString(),
+                anyDouble(), anyInt(), anyBoolean())).thenReturn("{\"unsupported\":[]}");
+
+        CoverLetterRefiner refiner = new CoverLetterRefiner(client, 3072, 4096, true, true, " small-model ");
+
+        assertTrue(refiner.findUnsupportedStatements(LETTER, "{}").completed());
+        verify(client).complete(org.mockito.ArgumentMatchers.eq("small-model"), anyString(), anyString(),
+                anyDouble(), anyInt(), anyBoolean());
     }
 }
