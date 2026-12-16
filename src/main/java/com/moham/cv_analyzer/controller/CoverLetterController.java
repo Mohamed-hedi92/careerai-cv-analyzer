@@ -40,7 +40,7 @@ public class CoverLetterController {
 
         return ResponseEntity.ok()
                 .contentType(new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8))
-                .body(new CoverLetterResponse(result.coverLetter(), result.warnings()));
+                .body(new CoverLetterResponse(result.coverLetter(), result.warnings(), result.corrections()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

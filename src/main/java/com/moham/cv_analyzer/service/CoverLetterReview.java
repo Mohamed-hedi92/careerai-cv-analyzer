@@ -135,25 +135,49 @@ public final class CoverLetterReview {
             }
         }
 
-        for (String word : findWordsNotIn(letter, ROLE_WORDS, profile)) {
-            warnings.add("„" + word + "“: Stimmt deine Rolle so? Dein Profil sagt das nicht.");
-        }
-
-        for (String word : findWordsNotIn(letter, ACTIVITY_WORDS, profile)) {
-            warnings.add("„" + word + "“ steht nicht in deinem Profil.");
-        }
-
-        for (String word : findWordsNotIn(letter, COMMITMENT_WORDS, profile)) {
-            warnings.add("„" + word + "“ ist eine Zusage in deinem Namen. "
-                    + "Behalte sie nur, wenn du sie wirklich geben willst.");
-        }
-
-        for (String phrase : findWordsNotIn(letter, GENERIC_PHRASES, "")) {
-            warnings.add("„" + phrase + "“ klingt nach Floskel. Besser konkret mit einem Beispiel aus deinem Profil.");
+        for (Issue issue : findRevisableIssues(letter, profileJson)) {
+            warnings.add(issue.warning());
         }
 
         List<String> result = new ArrayList<>(warnings);
         return result.size() > MAX_WARNINGS ? List.copyOf(result.subList(0, MAX_WARNINGS)) : List.copyOf(result);
+    }
+
+    /** Kinds of wording a revision round can fix without new facts. */
+    public enum IssueKind { ROLE, ACTIVITY, COMMITMENT, PHRASE }
+
+    /** A passage of the letter, as written, and why it is a problem. */
+    public record Issue(String text, IssueKind kind) {
+
+        String warning() {
+            return switch (kind) {
+                case ROLE -> "„" + text + "“: Stimmt deine Rolle so? Dein Profil sagt das nicht.";
+                case ACTIVITY -> "„" + text + "“ steht nicht in deinem Profil.";
+                case COMMITMENT -> "„" + text + "“ ist eine Zusage in deinem Namen. "
+                        + "Behalte sie nur, wenn du sie wirklich geben willst.";
+                case PHRASE -> "„" + text + "“ klingt nach Floskel. "
+                        + "Besser konkret mit einem Beispiel aus deinem Profil.";
+            };
+        }
+    }
+
+    /**
+     * Role wording, activities and commitments the profile does not contain,
+     * and generic phrases. These can be fixed by rewording or removing them,
+     * so they are what the revision round gets to fix.
+     */
+    public static List<Issue> findRevisableIssues(String letter, String profileJson) {
+        if (letter == null || letter.isBlank()) {
+            return List.of();
+        }
+        String profile = normalizeTypography(profileJson == null ? "" : profileJson).toLowerCase(Locale.ROOT);
+
+        List<Issue> issues = new ArrayList<>();
+        findWordsNotIn(letter, ROLE_WORDS, profile).forEach(w -> issues.add(new Issue(w, IssueKind.ROLE)));
+        findWordsNotIn(letter, ACTIVITY_WORDS, profile).forEach(w -> issues.add(new Issue(w, IssueKind.ACTIVITY)));
+        findWordsNotIn(letter, COMMITMENT_WORDS, profile).forEach(w -> issues.add(new Issue(w, IssueKind.COMMITMENT)));
+        findWordsNotIn(letter, GENERIC_PHRASES, "").forEach(w -> issues.add(new Issue(w, IssueKind.PHRASE)));
+        return List.copyOf(issues);
     }
 
     /**

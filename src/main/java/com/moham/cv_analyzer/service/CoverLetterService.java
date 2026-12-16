@@ -10,6 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class CoverLetterService {
@@ -193,22 +194,29 @@ public class CoverLetterService {
     static final int MAX_REQUIREMENTS = 40;
     static final int MAX_REQUIREMENT_LENGTH = 300;
 
-    /** Generated letter plus hints for the user to check before sending. */
-    public record CoverLetterResult(String coverLetter, List<String> warnings) {
+    /**
+     * Generated letter plus hints for the user to check before sending.
+     *
+     * @param corrections passages the correction round removed or reworded
+     */
+    public record CoverLetterResult(String coverLetter, List<String> warnings, List<String> corrections) {
     }
 
     private final CvProfileService cvProfileService;
     private final LlmChatClient llmChatClient;
+    private final CoverLetterRefiner refiner;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final int maxCompletionTokens;
 
     public CoverLetterService(
             CvProfileService cvProfileService,
             LlmChatClient llmChatClient,
+            CoverLetterRefiner refiner,
             @Value("${llm.max-completion-tokens.cover-letter:4096}") int maxCompletionTokens
     ) {
         this.cvProfileService = cvProfileService;
         this.llmChatClient = llmChatClient;
+        this.refiner = refiner;
         this.maxCompletionTokens = maxCompletionTokens;
     }
 
@@ -260,17 +268,61 @@ public class CoverLetterService {
 
         String userMessage = buildUserMessage(language, profileJson, jobAdvertisement, keyRequirements);
 
-        String letter = CoverLetterReview.normalizeTypography(
+        String draft = CoverLetterReview.normalizeTypography(
                 llmChatClient.complete(SYSTEM_PROMPT, userMessage, 0.3, maxCompletionTokens, false)
         );
 
-        List<String> warnings = CoverLetterReview.findUnsupportedClaims(
+        // Correction round: only for wording the rules can name exactly.
+        List<CoverLetterReview.Issue> issues = CoverLetterReview.findRevisableIssues(draft, profileJson);
+        String letter = refiner.revise(draft, profileJson, issues);
+
+        List<String> corrections = new ArrayList<>();
+        if (!letter.equals(draft)) {
+            String lowerLetter = letter.toLowerCase(Locale.ROOT);
+            for (CoverLetterReview.Issue issue : issues) {
+                if (!lowerLetter.contains(issue.text().toLowerCase(Locale.ROOT))) {
+                    corrections.add(issue.text());
+                }
+            }
+        }
+
+        List<String> warnings = new ArrayList<>(CoverLetterReview.findUnsupportedClaims(
                 letter,
                 profileJson,
                 jobAdvertisement
-        );
+        ));
 
-        return new CoverLetterResult(letter, warnings);
+        // Fact check: the model may catch inventions no word list knows.
+        // Its findings are hints only; the letter is not changed.
+        CoverLetterRefiner.FactCheck factCheck = refiner.findUnsupportedStatements(letter, profileJson);
+        for (String quote : factCheck.quotes()) {
+            if (!overlapsExistingWarning(quote, warnings)) {
+                warnings.add("„" + quote + "“: Dafür gibt es in deinem Profil keinen Beleg.");
+            }
+        }
+        if (!factCheck.completed()) {
+            warnings.add("Die zusätzliche Faktenprüfung war gerade nicht möglich. "
+                    + "Prüfe den Text bitte besonders genau.");
+        }
+
+        return new CoverLetterResult(letter, List.copyOf(warnings), List.copyOf(corrections));
+    }
+
+    /** True if the quote contains a passage that already has a warning, or the other way round. */
+    static boolean overlapsExistingWarning(String quote, List<String> warnings) {
+        String lowerQuote = quote.toLowerCase(Locale.ROOT);
+        for (String warning : warnings) {
+            int start = warning.indexOf('„');
+            int end = warning.indexOf('“', start + 1);
+            if (start < 0 || end < 0) {
+                continue;
+            }
+            String flagged = warning.substring(start + 1, end).toLowerCase(Locale.ROOT);
+            if (!flagged.isBlank() && (lowerQuote.contains(flagged) || flagged.contains(lowerQuote))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static String buildUserMessage(

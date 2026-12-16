@@ -1,6 +1,7 @@
 package com.moham.cv_analyzer.service;
 
 import com.moham.cv_analyzer.llm.LlmChatClient;
+import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.model.CvProfileDraft;
 import com.moham.cv_analyzer.requirements.JobRequirement;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,11 +32,8 @@ class CoverLetterServiceTest {
 
     @BeforeEach
     void setUp() {
-        coverLetterService = new CoverLetterService(
-                cvProfileService,
-                llmChatClient,
-                4096
-        );
+        // Correction round and fact check off: these tests cover generation only.
+        coverLetterService = service(false, false);
     }
 
     @Test
@@ -196,5 +194,149 @@ class CoverLetterServiceTest {
         );
 
         verifyNoInteractions(cvProfileService, llmChatClient);
+    }
+
+    private CoverLetterService service(boolean revision, boolean factCheck) {
+        return new CoverLetterService(
+                cvProfileService,
+                llmChatClient,
+                new CoverLetterRefiner(llmChatClient, 4096, 4096, revision, factCheck),
+                4096
+        );
+    }
+
+    private void givenConfirmedProfile() {
+        CvProfileDraft profile = new CvProfileDraft(
+                new CvProfileDraft.PersonalInfo("Max Muster", "max@example.com", null, "Bonn"),
+                "Java-Backend-Entwickler",
+                List.of("Java", "Spring Boot", "PostgreSQL"),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                CvProfileDraft.ReviewStatus.CONFIRMED
+        );
+        when(cvProfileService.getConfirmedProfile(1L, "user@example.com")).thenReturn(profile);
+    }
+
+    private static final String FILLER =
+            " Ich entwickle seit Jahren Backend-Services mit Java, Spring Boot und PostgreSQL."
+                    + " Die Arbeit an stabilen Schnittstellen gehört für mich zum Alltag.";
+
+    private static final String DRAFT =
+            "Ich war maßgeblich an der Migration beteiligt. Rufbereitschaften übernehme ich gern." + FILLER;
+
+    private static final String REVISED =
+            "Ich habe an der Migration mitgearbeitet." + FILLER;
+
+    @Test
+    void revisesFlaggedWordingAndReportsCorrections() {
+        givenConfirmedProfile();
+        CoverLetterService withRevision = service(true, false);
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(DRAFT);
+        ArgumentCaptor<String> revisionMessage = ArgumentCaptor.forClass(String.class);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), revisionMessage.capture(),
+                eq(0.2), eq(4096), eq(false))).thenReturn(REVISED);
+
+        CoverLetterService.CoverLetterResult result =
+                withRevision.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
+
+        assertEquals(REVISED, result.coverLetter());
+        assertEquals(List.of("maßgeblich", "Rufbereitschaften"), result.corrections());
+        assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+        assertTrue(revisionMessage.getValue().contains("- [ROLE] \"maßgeblich\""));
+        assertTrue(revisionMessage.getValue().contains("- [COMMITMENT] \"Rufbereitschaften\""));
+        assertTrue(revisionMessage.getValue().contains(DRAFT));
+    }
+
+    @Test
+    void skipsRevisionWhenNothingIsFlagged() {
+        givenConfirmedProfile();
+        CoverLetterService withRevision = service(true, false);
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(FILLER.trim());
+
+        CoverLetterService.CoverLetterResult result =
+                withRevision.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
+
+        assertEquals(FILLER.trim(), result.coverLetter());
+        assertTrue(result.corrections().isEmpty());
+        verify(llmChatClient, times(1)).complete(anyString(), anyString(), anyDouble(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void keepsDraftWhenRevisionRewritesTooMuch() {
+        givenConfirmedProfile();
+        CoverLetterService withRevision = service(true, false);
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(DRAFT);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), anyString(),
+                eq(0.2), eq(4096), eq(false))).thenReturn("Kurz.");
+
+        CoverLetterService.CoverLetterResult result =
+                withRevision.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
+
+        assertEquals(DRAFT, result.coverLetter());
+        assertTrue(result.corrections().isEmpty());
+        assertEquals(2, result.warnings().size(), result.warnings().toString());
+    }
+
+    @Test
+    void keepsDraftWhenRevisionIsUnavailable() {
+        givenConfirmedProfile();
+        CoverLetterService withRevision = service(true, false);
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(DRAFT);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.REVISION_PROMPT), anyString(),
+                eq(0.2), eq(4096), eq(false)))
+                .thenThrow(new LlmUnavailableException("down", null));
+
+        CoverLetterService.CoverLetterResult result =
+                withRevision.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
+
+        assertEquals(DRAFT, result.coverLetter());
+        assertTrue(result.corrections().isEmpty());
+    }
+
+    @Test
+    void addsGroundedFactCheckFindingsAsWarnings() {
+        givenConfirmedProfile();
+        CoverLetterService withFactCheck = service(false, true);
+        String letter = "Die Wartungszeit sank um 40 %. "
+                + "Ich habe eng mit asynchronen Kommunikationsmustern gearbeitet." + FILLER;
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(letter);
+        when(llmChatClient.complete(eq(CoverLetterRefiner.FACT_CHECK_PROMPT), anyString(),
+                eq(0.0), eq(4096), eq(true))).thenReturn("""
+                {"unsupported":[
+                  {"quote":"eng mit asynchronen Kommunikationsmustern gearbeitet"},
+                  {"quote":"Die Wartungszeit sank um 40 %"},
+                  {"quote":"Kafka-Experte"}
+                ]}
+                """);
+
+        CoverLetterService.CoverLetterResult result =
+                withFactCheck.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
+
+        assertEquals(
+                List.of(
+                        "„40 %“ steht nicht in deinem Profil.",
+                        "„eng mit asynchronen Kommunikationsmustern gearbeitet“: "
+                                + "Dafür gibt es in deinem Profil keinen Beleg."
+                ),
+                result.warnings()
+        );
+    }
+
+    @Test
+    void saysSoWhenFactCheckCouldNotRun() {
+        givenConfirmedProfile();
+        CoverLetterService withFactCheck = service(false, true);
+        when(llmChatClient.complete(anyString(), anyString(), eq(0.3), eq(4096), eq(false))).thenReturn(FILLER.trim());
+        when(llmChatClient.complete(eq(CoverLetterRefiner.FACT_CHECK_PROMPT), anyString(),
+                eq(0.0), eq(4096), eq(true))).thenReturn("not json");
+
+        CoverLetterService.CoverLetterResult result =
+                withFactCheck.generate(1L, "user@example.com", "Java-Entwickler", "de", null);
+
+        assertEquals(1, result.warnings().size());
+        assertTrue(result.warnings().get(0).startsWith("Die zusätzliche Faktenprüfung war gerade nicht möglich."));
     }
 }

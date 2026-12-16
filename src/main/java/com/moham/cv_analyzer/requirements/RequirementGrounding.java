@@ -56,7 +56,7 @@ public final class RequirementGrounding {
         return new Result(List.copyOf(grounded), discarded);
     }
 
-    static String normalize(String text) {
+    public static String normalize(String text) {
         if (text == null) {
             return "";
         }
