@@ -190,7 +190,58 @@ public class CoverLetterRefiner {
             log.info("Cover letter revision discarded: length ratio {}", String.format(Locale.ROOT, "%.2f", ratio));
             return letter;
         }
+        String problem = changedBeyondFlaggedSentences(letter, revised, issues);
+        if (problem != null) {
+            log.info("Cover letter revision discarded: {}", problem);
+            return letter;
+        }
         return revised;
+    }
+
+    /**
+     * The revision may only touch sentences that contain a flagged passage.
+     * Every other sentence of the draft must still be there, and the revision
+     * may not bring more new sentences than there were flagged ones. This
+     * keeps whole paragraphs (degree, languages) from disappearing and new
+     * claims from slipping in unchecked.
+     *
+     * @return why the revision is rejected, or null if it is fine
+     */
+    static String changedBeyondFlaggedSentences(
+            String draft, String revised, List<CoverLetterReview.Issue> issues
+    ) {
+        List<String> flagged = issues.stream()
+                .map(issue -> RequirementGrounding.normalize(issue.text()))
+                .filter(text -> !text.isEmpty())
+                .toList();
+
+        List<String> draftSentences = CoverLetterReview.sentences(draft).stream()
+                .map(RequirementGrounding::normalize)
+                .toList();
+        List<String> revisedSentences = CoverLetterReview.sentences(revised).stream()
+                .map(RequirementGrounding::normalize)
+                .toList();
+
+        int flaggedCount = 0;
+        int lost = 0;
+        for (String sentence : draftSentences) {
+            boolean isFlagged = flagged.stream()
+                    .anyMatch(text -> sentence.contains(text) || text.contains(sentence));
+            if (isFlagged) {
+                flaggedCount++;
+            } else if (!revisedSentences.contains(sentence)) {
+                lost++;
+            }
+        }
+        long added = revisedSentences.stream().filter(sentence -> !draftSentences.contains(sentence)).count();
+
+        if (lost > 0) {
+            return lost + " sentence(s) without a flagged passage were changed or removed";
+        }
+        if (added > flaggedCount) {
+            return (added - flaggedCount) + " new sentence(s) beyond the flagged ones";
+        }
+        return null;
     }
 
     /**

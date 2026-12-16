@@ -135,4 +135,59 @@ class CoverLetterRefinerTest {
         assertSame(LETTER, refiner.revise(LETTER, "{}", List.of(
                 new CoverLetterReview.Issue("maßgeblich", CoverLetterReview.IssueKind.ROLE))));
     }
+
+    private static final String DRAFT = """
+            Sehr geehrte Damen und Herren,
+
+            ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt. Rufbereitschaften übernehme ich gern.
+
+            Ich habe einen Bachelor in Wirtschaftsinformatik und spreche Deutsch auf C1-Niveau.
+            """;
+
+    private static final List<CoverLetterReview.Issue> ISSUES = List.of(
+            new CoverLetterReview.Issue("maßgeblich", CoverLetterReview.IssueKind.ROLE),
+            new CoverLetterReview.Issue("Rufbereitschaften", CoverLetterReview.IssueKind.COMMITMENT));
+
+    @Test
+    void acceptsARevisionThatOnlyChangesFlaggedSentences() {
+        String revised = DRAFT
+                .replace("ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.",
+                        "ich habe PL/SQL-Prozeduren nach Java migriert.")
+                .replace(" Rufbereitschaften übernehme ich gern.", "");
+
+        assertEquals(null, CoverLetterRefiner.changedBeyondFlaggedSentences(DRAFT, revised, ISSUES));
+    }
+
+    @Test
+    void rejectsARevisionThatDropsAnUnflaggedParagraph() {
+        String revised = DRAFT
+                .replace("ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.",
+                        "ich habe PL/SQL-Prozeduren nach Java migriert.")
+                .replace("Ich habe einen Bachelor in Wirtschaftsinformatik und spreche Deutsch auf C1-Niveau.", "");
+
+        assertTrue(CoverLetterRefiner.changedBeyondFlaggedSentences(DRAFT, revised, ISSUES)
+                .startsWith("1 sentence(s) without a flagged passage"));
+    }
+
+    @Test
+    void rejectsARevisionThatAddsNewClaims() {
+        String revised = DRAFT
+                .replace("ich war maßgeblich an der Migration von PL/SQL-Prozeduren beteiligt.",
+                        "ich habe PL/SQL-Prozeduren nach Java migriert. Dabei habe ich Team-Coachings geleitet. "
+                                + "Außerdem habe ich Dokumentationen geschrieben.");
+
+        assertTrue(CoverLetterRefiner.changedBeyondFlaggedSentences(DRAFT, revised, ISSUES)
+                .contains("new sentence(s)"));
+    }
+
+    @Test
+    void reviseKeepsTheDraftWhenTheGuardRejects() {
+        LlmChatClient client = mock(LlmChatClient.class);
+        when(client.complete(anyString(), anyString(), anyDouble(), anyInt(), anyBoolean()))
+                .thenReturn(DRAFT.replace("ich war maßgeblich", "ich war")
+                        .replace("spreche Deutsch auf C1-Niveau", "spreche sehr gut Deutsch"));
+        CoverLetterRefiner refiner = new CoverLetterRefiner(client, 4096, 4096, true, false);
+
+        assertSame(DRAFT, refiner.revise(DRAFT, "{}", ISSUES));
+    }
 }

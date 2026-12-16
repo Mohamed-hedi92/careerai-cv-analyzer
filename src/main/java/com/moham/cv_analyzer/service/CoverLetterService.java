@@ -304,8 +304,10 @@ public class CoverLetterService {
             }
         }
 
-        // 3. What is still in the final letter becomes a hint.
-        List<String> warnings = new ArrayList<>(CoverLetterReview.findUnsupportedClaims(
+        // 3. What is still in the final letter becomes a hint. Missing
+        //    required facts (degree, languages) come first.
+        List<String> warnings = new ArrayList<>(missingRequiredFacts(letter, profile, keyRequirements));
+        warnings.addAll(CoverLetterReview.findUnsupportedClaims(
                 letter,
                 profileJson,
                 jobAdvertisement
@@ -321,6 +323,67 @@ public class CoverLetterService {
         }
 
         return new CoverLetterResult(letter, List.copyOf(warnings), List.copyOf(corrections));
+    }
+
+    /**
+     * Required (MUST) education or language requirements the profile can
+     * answer, but the letter does not mention. Only with extracted
+     * requirements; without them nothing is known about what is required.
+     */
+    static List<String> missingRequiredFacts(
+            String letter, CvProfileDraft profile, List<JobRequirement> requirements
+    ) {
+        if (letter == null || profile == null || requirements == null || requirements.isEmpty()) {
+            return List.of();
+        }
+        String lowerLetter = letter.toLowerCase(Locale.ROOT);
+        List<String> missing = new ArrayList<>();
+
+        boolean degreeRequired = requirements.stream().anyMatch(r ->
+                r.priority() == JobRequirement.Priority.MUST && r.category() == JobRequirement.Category.EDUCATION);
+        if (degreeRequired && profile.education() != null && !profile.education().isEmpty()) {
+            boolean named = profile.education().stream()
+                    .filter(java.util.Objects::nonNull)
+                    .flatMap(e -> significantWords(e.degree() + " " + e.fieldOfStudy()).stream())
+                    .anyMatch(lowerLetter::contains);
+            if (!named) {
+                missing.add("Die Anzeige verlangt einen Abschluss, aber dein Abschluss steht nicht im Brief.");
+            }
+        }
+
+        List<String> requiredLanguageTexts = requirements.stream()
+                .filter(r -> r.priority() == JobRequirement.Priority.MUST
+                        && r.category() == JobRequirement.Category.LANGUAGE
+                        && r.requirement() != null)
+                .map(r -> r.requirement().toLowerCase(Locale.ROOT))
+                .toList();
+        if (!requiredLanguageTexts.isEmpty() && profile.languages() != null) {
+            for (CvProfileDraft.Language language : profile.languages()) {
+                if (language == null || language.name() == null || language.name().isBlank()) {
+                    continue;
+                }
+                // "Deutsch" covers "Deutschkenntnisse"; "German" in an English profile
+                // simply does not match a German requirement and is skipped.
+                String name = language.name().trim().toLowerCase(Locale.ROOT);
+                boolean required = requiredLanguageTexts.stream().anyMatch(text -> text.contains(name));
+                if (required && !lowerLetter.contains(name)) {
+                    missing.add("Die Anzeige verlangt " + language.name().trim()
+                            + ", aber deine Kenntnisse stehen nicht im Brief.");
+                }
+            }
+        }
+        return missing;
+    }
+
+    /** Words of at least five letters, lower case: "Bachelor", "Wirtschaftsinformatik". */
+    private static List<String> significantWords(String text) {
+        List<String> words = new ArrayList<>();
+        for (String word : text.toLowerCase(Locale.ROOT).split("[^\\p{L}]+")) {
+            if (word.length() >= 5 && !"null".equals(word)) {
+                words.add(word);
+            }
+        }
+        return words;
     }
 
     private static boolean occursIn(String passage, String letter) {
