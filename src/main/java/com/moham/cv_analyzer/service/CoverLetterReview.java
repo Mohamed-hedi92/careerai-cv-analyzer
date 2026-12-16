@@ -225,6 +225,22 @@ public final class CoverLetterReview {
         return String.join("\n", lines);
     }
 
+    /** The letter's sentences as written, line by line; blank parts are skipped. */
+    public static List<String> sentences(String letter) {
+        List<String> result = new ArrayList<>();
+        if (letter == null) {
+            return result;
+        }
+        for (String line : letter.split("\\n")) {
+            for (String sentence : SENTENCE_BREAK.split(line)) {
+                if (!sentence.isBlank()) {
+                    result.add(sentence.trim());
+                }
+            }
+        }
+        return result;
+    }
+
     private static boolean isRepeat(String normalized, CharSequence seen) {
         String[] words = normalized.split(" ");
         for (int skip = 0; skip <= MAX_DIFFERING_LEADING_WORDS && skip < words.length; skip++) {

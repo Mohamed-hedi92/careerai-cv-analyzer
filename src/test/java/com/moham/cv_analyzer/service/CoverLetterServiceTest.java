@@ -386,4 +386,58 @@ class CoverLetterServiceTest {
                 result.warnings()
         );
     }
+
+    private static CvProfileDraft profileWithDegreeAndLanguages() {
+        return new CvProfileDraft(
+                new CvProfileDraft.PersonalInfo("Max Muster", null, null, "Bonn"),
+                null,
+                List.of("Java"),
+                List.of(),
+                List.of(),
+                List.of(new CvProfileDraft.Education("Université de Carthage", "Bachelor",
+                        "Angewandte Wirtschaftsinformatik", "2012", "2015")),
+                List.of(),
+                List.of(new CvProfileDraft.Language("Deutsch", "C1"),
+                        new CvProfileDraft.Language("Englisch", "verhandlungssicher"),
+                        new CvProfileDraft.Language("Arabisch", "Muttersprache")),
+                CvProfileDraft.ReviewStatus.CONFIRMED
+        );
+    }
+
+    private static final List<JobRequirement> DEGREE_AND_GERMAN = List.of(
+            new JobRequirement("abgeschlossenes Studium der Informatik oder vergleichbare Qualifikation",
+                    JobRequirement.Priority.MUST, JobRequirement.Category.EDUCATION, "Studium"),
+            new JobRequirement("Deutsch fließend (C1)",
+                    JobRequirement.Priority.MUST, JobRequirement.Category.LANGUAGE, "Deutsch"));
+
+    @Test
+    void reportsRequiredDegreeAndLanguageMissingFromTheLetter() {
+        assertEquals(
+                List.of(
+                        "Die Anzeige verlangt einen Abschluss, aber dein Abschluss steht nicht im Brief.",
+                        "Die Anzeige verlangt Deutsch, aber deine Kenntnisse stehen nicht im Brief."
+                ),
+                CoverLetterService.missingRequiredFacts(
+                        "Ich habe Microservices mit Java entwickelt.", profileWithDegreeAndLanguages(), DEGREE_AND_GERMAN)
+        );
+    }
+
+    @Test
+    void acceptsDegreeAndLanguageInOtherWordForms() {
+        assertTrue(CoverLetterService.missingRequiredFacts(
+                "Mein Bachelor-Studium der Wirtschaftsinformatik habe ich abgeschlossen. "
+                        + "Meine Deutschkenntnisse liegen auf C1-Niveau.",
+                profileWithDegreeAndLanguages(),
+                DEGREE_AND_GERMAN
+        ).isEmpty());
+    }
+
+    @Test
+    void checksNothingWithoutRequirementsOrForOptionalOnes() {
+        assertTrue(CoverLetterService.missingRequiredFacts(
+                "Java.", profileWithDegreeAndLanguages(), List.of()).isEmpty());
+        assertTrue(CoverLetterService.missingRequiredFacts(
+                "Java.", profileWithDegreeAndLanguages(), List.of(new JobRequirement("Englisch B2",
+                        JobRequirement.Priority.NICE_TO_HAVE, JobRequirement.Category.LANGUAGE, "Englisch"))).isEmpty());
+    }
 }
