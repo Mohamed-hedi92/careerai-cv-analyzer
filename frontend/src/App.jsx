@@ -1702,7 +1702,14 @@ export default function App() {
                     {!profileConfirmed && (
                       <p className="requirement-discarded">
                         Für ein Anschreiben mit diesen Anforderungen bestätige
-                        zuerst dein CV-Profil.
+                        zuerst dein CV-Profil.{' '}
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setActivePage('profile')}
+                        >
+                          Zum CV-Profil →
+                        </button>
                       </p>
                     )}
                   </div>
@@ -1912,9 +1919,10 @@ export default function App() {
                         <h3>Diese Angaben bitte prüfen</h3>
 
                         <p>
-                          Sie stehen weder in deinem bestätigten Profil noch in
-                          der Anzeige. Behalte sie nur, wenn sie stimmen und du
-                          sie im Gespräch belegen kannst.
+                          Diese Stellen sind nicht durch dein bestätigtes
+                          Profil belegt, sagen etwas in deinem Namen zu oder
+                          klingen nach Floskel. Behalte sie nur, wenn sie
+                          stimmen und du sie im Gespräch vertreten kannst.
                         </p>
 
                         <ul>

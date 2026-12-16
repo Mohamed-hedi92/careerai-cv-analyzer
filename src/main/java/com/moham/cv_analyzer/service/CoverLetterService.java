@@ -45,6 +45,17 @@ public class CoverLetterService {
         - Never claim a job requirement as a candidate skill merely because
           it appears in the job advertisement.
         - Do not invent motivation, personal interests or preferences.
+        - Never make commitments on the candidate's behalf that the profile does
+          not contain, such as on-call duty (Rufbereitschaft), travel,
+          relocation, shift work or overtime. Leave them to the candidate.
+        - Describe the candidate's role with the wording of the profile. Do not
+          upgrade it ("maßgeblich", "federführend", "verantwortlich",
+          "Konzeption", "Leitung") unless the profile says so.
+        - Do not add activities that the profile does not mention, such as
+          workshops, code reviews, mentoring, talks or training others.
+        - Participation in a coaching, training or job-search programme is not
+          employment. Never present it as work experience or as work done for
+          the organisation that runs the programme.
         - You may derive a reasonable professional connection from documented
           experience, but do not present assumptions as personal facts.
         - If a required technology is not documented, do not claim experience.
@@ -89,7 +100,16 @@ public class CoverLetterService {
           demonstrably meets, make sure the letter shows it. Formal
           requirements such as a degree or a language level need only one
           short sentence; do not leave them out.
+        - If the advertisement asks for a degree or a comparable qualification
+          and the profile lists education, always name the degree briefly.
+        - Use certifications from the profile that fit the position, for
+          example a Java certification for a Java role or an IT service
+          management certification for a role that includes operations.
         - Never claim a requirement that the profile does not support.
+        - Optional (NICE_TO_HAVE) requirements the candidate does not meet are
+          not gaps. Do not mention them.
+        - Mention at most two missing required skills, the most relevant ones,
+          each with a concrete related experience from the profile.
 
         HONESTY ABOUT KNOWLEDGE GAPS:
 
@@ -246,7 +266,8 @@ public class CoverLetterService {
 
         List<String> warnings = CoverLetterReview.findUnsupportedClaims(
                 letter,
-                profileJson + "\n" + jobAdvertisement
+                profileJson,
+                jobAdvertisement
         );
 
         return new CoverLetterResult(letter, warnings);

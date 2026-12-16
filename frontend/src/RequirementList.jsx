@@ -18,7 +18,9 @@ function RequirementGroup({ title, items, compact }) {
   return (
     <div className="requirement-group">
       <h3>
-        {title} <span className="requirement-count">{items.length}</span>
+        {title}
+        <span className="copy-separator"> </span>
+        <span className="requirement-count">{items.length}</span>
       </h3>
 
       <ul className="requirement-list">
@@ -27,6 +29,9 @@ function RequirementGroup({ title, items, compact }) {
             <div className="requirement-line">
               <strong>{item.requirement}</strong>
               <span className="requirement-category">
+                {/* Unsichtbar, aber beim Kopieren dabei: sonst klebt die
+                    Kategorie direkt am Text ("…QualifikationAbschluss"). */}
+                <span className="copy-separator"> · </span>
                 {CATEGORY_LABELS[item.category] || CATEGORY_LABELS.OTHER}
               </span>
             </div>
