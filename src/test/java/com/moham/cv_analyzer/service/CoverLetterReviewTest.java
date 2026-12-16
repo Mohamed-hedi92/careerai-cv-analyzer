@@ -165,6 +165,9 @@ class CoverLetterReviewTest {
         );
 
         assertTrue(CoverLetterReview.findRevisableIssues(
+                "Eine verantwortungsvolle Systembetreuung ist mir wichtig.", PROFILE).isEmpty());
+
+        assertTrue(CoverLetterReview.findRevisableIssues(
                 "Ich war verantwortlich für das Release.",
                 "{\"responsibilities\":[\"Verantwortlich für Releases\"]}"
         ).isEmpty());
