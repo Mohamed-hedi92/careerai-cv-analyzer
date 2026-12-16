@@ -1,20 +1,32 @@
-
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.llm.LlmChatClient;
+import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.model.CvProfileDraft;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+
+/**
+ * Turns the text of a CV into a structured {@link CvProfileDraft}.
+ *
+ * <p>Calls go through {@link LlmChatClient} (timeouts, error translation).
+ * The model's answer is cleaned before it is returned: missing lists become
+ * empty lists, null entries and blank list items are dropped, so that the
+ * rest of the application never has to guard against them.
+ */
 @Service
 public class CvProfileExtractionService {
 
+    private static final Logger log = LoggerFactory.getLogger(CvProfileExtractionService.class);
 
+    static final int MAX_CV_LENGTH = 15_000;
 
     private static final String EXTRACTION_PROMPT = """
         You are a precise CV data extraction assistant.
@@ -124,42 +136,23 @@ public class CvProfileExtractionService {
         name, proficiency.
         """;
 
-
-
-    private final RestClient restClient;
+    private final LlmChatClient llmChatClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
-    private final String model;
     private final int maxCompletionTokens;
 
     public CvProfileExtractionService(
-            @Value("${llm.api-key}") String apiKey,
-            @Value("${llm.base-url}") String baseUrl,
-            @Value("${llm.model}") String model,
+            LlmChatClient llmChatClient,
             @Value("${llm.max-completion-tokens.extraction:8192}") int maxCompletionTokens) {
-
-        this.model = model;
+        this.llmChatClient = llmChatClient;
         this.maxCompletionTokens = maxCompletionTokens;
-
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .defaultHeader("Authorization", "Bearer " + apiKey)
-                .build();
-    }
-    private record ChatResponse(List<Choice> choices) {
-        private record Choice(Message message) {}
-        private record Message(String content) {}
     }
 
     public CvProfileDraft extractProfile(String cvText) {
-
         if (cvText == null || cvText.isBlank()) {
             throw new IllegalArgumentException("CV text must not be empty.");
         }
 
-        String truncatedCv = cvText.length() > 15000
-                ? cvText.substring(0, 15000)
-                : cvText;
-
+        String truncatedCv = cvText.length() > MAX_CV_LENGTH ? cvText.substring(0, MAX_CV_LENGTH) : cvText;
         String userMessage = """
             Extract the structured information from this CV:
 
@@ -167,77 +160,72 @@ public class CvProfileExtractionService {
             %s
             """.formatted(truncatedCv);
 
-        Map<String, Object> request = Map.of(
-                "model", model,
-                "temperature", 0.0,
-                "max_completion_tokens", maxCompletionTokens,
-                "response_format", Map.of("type", "json_object"),
-                "messages", List.of(
-                        Map.of("role", "system", "content", EXTRACTION_PROMPT),
-                        Map.of("role", "user", "content", userMessage)
-                )
-        );
+        String content = llmChatClient.complete(EXTRACTION_PROMPT, userMessage, 0.0, maxCompletionTokens, true);
 
-        ChatResponse response;
-
+        CvProfileDraft draft;
         try {
-            response = restClient.post()
-                    .uri("/chat/completions")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
-                    .retrieve()
-                    .body(ChatResponse.class);
-
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            throw new LlmAnalysisService.RateLimitException(
-                    "The AI service is receiving too many requests. Please wait and try again."
-            );
-        }
-
-        if (response == null
-                || response.choices() == null
-                || response.choices().isEmpty()
-                || response.choices().get(0).message() == null
-                || response.choices().get(0).message().content() == null) {
-
-            throw new IllegalStateException("Empty response from AI provider.");
-        }
-
-        String content = response.choices().get(0).message().content();
-
-        try {
-            CvProfileDraft draft = jsonMapper.readValue(
-                    stripCodeFences(content),
-                    CvProfileDraft.class
-            );
-
-            return new CvProfileDraft(
-                    draft.personalInfo(),
-                    draft.professionalSummary(),
-                    draft.skills(),
-                    draft.experiences(),
-                    draft.trainings(),
-                    draft.education(),
-                    draft.certifications(),
-                    draft.languages(),
-                    CvProfileDraft.ReviewStatus.PENDING
-            );
-
+            draft = jsonMapper.readValue(stripCodeFences(content), CvProfileDraft.class);
         } catch (Exception e) {
-            throw new IllegalStateException(
-                    "Could not parse the extracted CV profile.", e
-            );
+            log.warn("Could not parse the extracted CV profile.");
+            throw new LlmResponseException("Could not parse the extracted CV profile.", e);
         }
+        if (draft == null) {
+            throw new LlmResponseException("The AI returned no CV profile.");
+        }
+        return clean(draft);
     }
-    private String stripCodeFences(String content) {
-        String trimmed = content.trim();
 
+    /**
+     * Same content, without nulls in lists; review status always PENDING,
+     * because a fresh extraction has not been checked by the user yet.
+     */
+    static CvProfileDraft clean(CvProfileDraft draft) {
+        CvProfileDraft.PersonalInfo info = draft.personalInfo() == null
+                ? new CvProfileDraft.PersonalInfo(null, null, null, null)
+                : draft.personalInfo();
+
+        return new CvProfileDraft(
+                info,
+                blankToNull(draft.professionalSummary()),
+                texts(draft.skills()),
+                entries(draft.experiences(), e -> new CvProfileDraft.Experience(
+                        e.company(), e.position(), e.startDate(), e.endDate(),
+                        texts(e.responsibilities()), texts(e.technologies()))),
+                entries(draft.trainings(), t -> new CvProfileDraft.Training(
+                        t.title(), t.institution(), t.location(), t.startDate(), t.endDate(),
+                        texts(t.topics()), t.practicalProject(), t.certificate())),
+                entries(draft.education(), Function.identity()),
+                entries(draft.certifications(), Function.identity()),
+                entries(draft.languages(), Function.identity()),
+                CvProfileDraft.ReviewStatus.PENDING
+        );
+    }
+
+    private static List<String> texts(List<String> items) {
+        if (items == null) {
+            return List.of();
+        }
+        return items.stream().filter(Objects::nonNull).map(String::trim).filter(text -> !text.isEmpty()).toList();
+    }
+
+    private static <T> List<T> entries(List<T> items, Function<T, T> cleanEntry) {
+        if (items == null) {
+            return List.of();
+        }
+        return items.stream().filter(Objects::nonNull).map(cleanEntry).toList();
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    private static String stripCodeFences(String content) {
+        String trimmed = content.trim();
         if (trimmed.startsWith("```")) {
             trimmed = trimmed
                     .replaceAll("^```(json)?\\s*", "")
                     .replaceAll("\\s*```$", "");
         }
-
         return trimmed;
     }
 }

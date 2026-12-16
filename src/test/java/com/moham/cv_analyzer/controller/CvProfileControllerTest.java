@@ -27,6 +27,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import com.moham.cv_analyzer.llm.LlmResponseException;
+import com.moham.cv_analyzer.llm.LlmUnavailableException;
+import org.springframework.mock.web.MockMultipartFile;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -215,5 +219,34 @@ class CvProfileControllerTest {
         mockMvc.perform(delete("/api/cv-profiles/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("CV profile not found."));
+    }
+
+    private static final MockMultipartFile CV_PDF =
+            new MockMultipartFile("cv", "cv.pdf", "application/pdf", new byte[]{1, 2, 3});
+
+    @Test
+    void extractShouldReturn503WhenTheAiIsUnavailable() throws Exception {
+        when(pdfExtractionService.extractText(any())).thenReturn("Lebenslauf");
+        when(cvProfileExtractionService.extractProfile("Lebenslauf"))
+                .thenThrow(new LlmUnavailableException("The AI service is currently unavailable.", null));
+
+        mockMvc.perform(multipart("/api/cv-profiles/extract").file(CV_PDF))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("The AI service is currently unavailable."));
+
+        verifyNoInteractions(cvProfileService);
+    }
+
+    @Test
+    void extractShouldReturn502WhenTheAiAnswerIsUnusable() throws Exception {
+        when(pdfExtractionService.extractText(any())).thenReturn("Lebenslauf");
+        when(cvProfileExtractionService.extractProfile("Lebenslauf"))
+                .thenThrow(new LlmResponseException("Could not parse the extracted CV profile."));
+
+        mockMvc.perform(multipart("/api/cv-profiles/extract").file(CV_PDF))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("The AI answer was incomplete. Please try again."));
+
+        verifyNoInteractions(cvProfileService);
     }
 }

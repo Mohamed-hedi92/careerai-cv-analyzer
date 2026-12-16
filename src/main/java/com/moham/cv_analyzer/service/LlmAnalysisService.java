@@ -1,13 +1,12 @@
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.llm.LlmChatClient;
+import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.model.AnalysisResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -15,7 +14,9 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 @Service
 public class LlmAnalysisService {
@@ -52,23 +53,19 @@ public class LlmAnalysisService {
             }
             """;
 
-    private final RestClient restClient;
+    static final String DEFAULT_DISCLAIMER =
+            "Der Score ist eine Schätzung, keine Einstellungswahrscheinlichkeit.";
+
+    private final LlmChatClient llmChatClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
-    private final String model;
     private final int maxCompletionTokens;
 
     private final Map<String, AnalysisResult> cache = new ConcurrentHashMap<>();
 
-    public LlmAnalysisService(@Value("${llm.api-key}") String apiKey,
-                              @Value("${llm.base-url}") String baseUrl,
-                              @Value("${llm.model}") String model,
+    public LlmAnalysisService(LlmChatClient llmChatClient,
                               @Value("${llm.max-completion-tokens.analysis:4096}") int maxCompletionTokens) {
-        this.model = model;
+        this.llmChatClient = llmChatClient;
         this.maxCompletionTokens = maxCompletionTokens;
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .defaultHeader("Authorization", "Bearer " + apiKey)
-                .build();
     }
 
     /**
@@ -84,12 +81,6 @@ public class LlmAnalysisService {
         record Suggestion(String title, String detail) {}
     }
 
-    // Abbild der API-Antwortstruktur (OpenAI-Format, gilt auch für Groq)
-    private record ChatResponse(List<Choice> choices) {
-        record Choice(Message message) {}
-        record Message(String content) {}
-    }
-
     public AnalysisResult analyze(String cvText, String jobAd) {
         String truncatedCv = truncate(cvText, 15000);
         String truncatedJobAd = truncate(jobAd, 8000);
@@ -103,16 +94,27 @@ public class LlmAnalysisService {
         }
 
         LlmAnalysis llm = callLlm(truncatedCv, truncatedJobAd);
-        int score = computeScore(llm); // ← NEU: Java rechnet, das LLM „fühlt" nicht mehr
 
-        AnalysisResult result = new AnalysisResult(score,
-                llm.matchingSkills().stream().map(m ->
-                        new AnalysisResult.MatchingSkill(m.skill(), m.evidence())).toList(),
-                llm.gaps().stream().map(g ->
-                        new AnalysisResult.Gap(g.requirement(), g.reason(), g.status())).toList(),
-                llm.suggestions().stream().map(s ->
-                        new AnalysisResult.Suggestion(s.title(), s.detail())).toList(),
-                llm.disclaimer());
+        // The model sometimes leaves out lists or entries. Missing lists are
+        // empty, entries without their main field are dropped.
+        List<AnalysisResult.MatchingSkill> matched = clean(llm.matchingSkills(), m ->
+                isBlank(m.skill()) ? null : new AnalysisResult.MatchingSkill(m.skill().trim(), m.evidence()));
+        List<AnalysisResult.Gap> gaps = clean(llm.gaps(), g ->
+                isBlank(g.requirement()) ? null : new AnalysisResult.Gap(g.requirement().trim(), g.reason(), g.status()));
+        List<AnalysisResult.Suggestion> suggestions = clean(llm.suggestions(), s ->
+                isBlank(s.title()) && isBlank(s.detail()) ? null : new AnalysisResult.Suggestion(s.title(), s.detail()));
+
+        if (matched.isEmpty() && gaps.isEmpty()) {
+            // Nothing to score: an answer without any requirement is not an analysis.
+            throw new LlmResponseException("The AI answer contained no requirements.");
+        }
+
+        AnalysisResult result = new AnalysisResult(
+                computeScore(matched, gaps),
+                matched,
+                gaps,
+                suggestions,
+                isBlank(llm.disclaimer()) ? DEFAULT_DISCLAIMER : llm.disclaimer());
 
         if (cache.size() >= MAX_CACHE_SIZE) {
             log.info("Cache full ({} entries) – clearing cache", MAX_CACHE_SIZE);
@@ -126,12 +128,7 @@ public class LlmAnalysisService {
      * Deterministische Score-Berechnung aus den LLM-Listen.
      * matched Skills = 1 Punkt, UNCLEAR-Gaps = 0,5 Punkte, NOT_DOCUMENTED = 0 Punkte.
      */
-    private int computeScore(LlmAnalysis llm) { // ← NEU
-        List<LlmAnalysis.MatchingSkill> matched =
-                llm.matchingSkills() == null ? List.of() : llm.matchingSkills();
-        List<LlmAnalysis.Gap> gaps =
-                llm.gaps() == null ? List.of() : llm.gaps();
-
+    static int computeScore(List<AnalysisResult.MatchingSkill> matched, List<AnalysisResult.Gap> gaps) {
         long unclear = gaps.stream()
                 .filter(g -> g.status() == AnalysisResult.GapStatus.UNCLEAR)
                 .count();
@@ -156,43 +153,31 @@ public class LlmAnalysisService {
                 %s
                 """.formatted(truncatedJobAd, truncatedCv);
 
-        Map<String, Object> request = Map.of(
-                "model", model,
-                "temperature", 0.0,
-                "max_completion_tokens", maxCompletionTokens,
-                "response_format", Map.of("type", "json_object"),
-                "messages", List.of(
-                        Map.of("role", "system", "content", SYSTEM_PROMPT),
-                        Map.of("role", "user", "content", userMessage)));
+        String content = llmChatClient.complete(SYSTEM_PROMPT, userMessage, 0.0, maxCompletionTokens, true);
 
-        log.info("Sending analysis request to LLM (model: {})", model);
-
-        ChatResponse response;
+        LlmAnalysis parsed;
         try {
-            response = restClient.post()
-                    .uri("/chat/completions")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
-                    .retrieve()
-                    .body(ChatResponse.class);
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            log.warn("Rate limit hit at the LLM provider");
-            throw new RateLimitException(
-                    "The AI service is receiving too many requests. Please wait a moment and try again.");
-        }
-
-        if (response == null || response.choices() == null || response.choices().isEmpty()) {
-            throw new IllegalStateException("Empty response from AI provider.");
-        }
-        String content = response.choices().get(0).message().content();
-        log.debug("LLM raw response: {}", content);
-
-        try {
-            return jsonMapper.readValue(stripCodeFences(content), LlmAnalysis.class);
+            parsed = jsonMapper.readValue(stripCodeFences(content), LlmAnalysis.class);
         } catch (Exception e) {
-            log.error("Could not parse LLM response", e);
-            throw e;
+            log.warn("Could not parse the analysis answer of the AI.");
+            throw new LlmResponseException("The AI answer could not be read.", e);
         }
+        if (parsed == null) {
+            throw new LlmResponseException("The AI answer was empty.");
+        }
+        return parsed;
+    }
+
+    /** Maps a possibly missing list; null entries and entries mapped to null are dropped. */
+    private static <T, R> List<R> clean(List<T> items, Function<T, R> mapper) {
+        if (items == null) {
+            return List.of();
+        }
+        return items.stream().filter(Objects::nonNull).map(mapper).filter(Objects::nonNull).toList();
+    }
+
+    private static boolean isBlank(String text) {
+        return text == null || text.isBlank();
     }
 
     /** Entfernt Copy-Paste-Rauschen (Whitespace, Groß-/Kleinschreibung) für den Cache-Key. */
