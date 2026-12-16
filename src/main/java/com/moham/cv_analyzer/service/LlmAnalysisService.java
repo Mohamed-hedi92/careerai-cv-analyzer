@@ -224,8 +224,21 @@ public class LlmAnalysisService {
     }
 
     public static class RateLimitException extends RuntimeException {
+
+        /** Seconds the provider asked us to wait (HTTP retry-after), or null if unknown. */
+        private final Double retryAfterSeconds;
+
         public RateLimitException(String message) {
+            this(message, null);
+        }
+
+        public RateLimitException(String message, Double retryAfterSeconds) {
             super(message);
+            this.retryAfterSeconds = retryAfterSeconds;
+        }
+
+        public Double retryAfterSeconds() {
+            return retryAfterSeconds;
         }
     }
 }

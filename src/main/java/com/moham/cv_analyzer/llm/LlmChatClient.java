@@ -107,8 +107,11 @@ public class LlmChatClient {
                     .body(byte[].class);
 
         } catch (HttpClientErrorException.TooManyRequests e) {
+            Double retryAfter = parseRetryAfter(
+                    e.getResponseHeaders() == null ? null : e.getResponseHeaders().getFirst("retry-after"));
+            log.info("AI provider limit reached; retry-after {} s.", retryAfter);
             throw new LlmAnalysisService.RateLimitException(
-                    "The AI service limit has been reached. Please try again later.");
+                    "The AI service limit has been reached. Please try again later.", retryAfter);
 
         } catch (HttpServerErrorException | ResourceAccessException e) {
             log.warn("AI provider not reachable or failing: {}", e.getMessage());
@@ -124,6 +127,19 @@ public class LlmChatClient {
         }
 
         return extractContent(responseBytes);
+    }
+
+    /** Groq sends seconds, sometimes with decimals ("7.66"). Dates are not used by Groq. */
+    static Double parseRetryAfter(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            double seconds = Double.parseDouble(value.trim());
+            return seconds >= 0 && Double.isFinite(seconds) ? seconds : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private String extractContent(byte[] responseBytes) {
