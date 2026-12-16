@@ -1,6 +1,8 @@
 
 package com.moham.cv_analyzer.controller;
 
+import com.moham.cv_analyzer.llm.LlmUnavailableException;
+import com.moham.cv_analyzer.requirements.JobRequirement;
 import com.moham.cv_analyzer.service.CoverLetterService;
 import com.moham.cv_analyzer.service.CvProfileNotConfirmedException;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
@@ -99,21 +101,28 @@ class CoverLetterControllerTest {
                 1L,
                 EMAIL,
                 "Java Backend Developer",
-                "de"
-        )).thenReturn("Sehr geehrte Damen und Herren,\n\nich bewerbe mich.");
+                "de",
+                null
+        )).thenReturn(new CoverLetterService.CoverLetterResult(
+                "Sehr geehrte Damen und Herren,\n\nich bewerbe mich.",
+                List.of("„ISTQB“ steht weder in deinem Profil noch in der Anzeige.")
+        ));
 
         mockMvc.perform(post("/api/cover-letters/generate")
                         .contentType("application/json")
                         .content(validRequest()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.coverLetter")
-                        .value("Sehr geehrte Damen und Herren,\n\nich bewerbe mich."));
+                        .value("Sehr geehrte Damen und Herren,\n\nich bewerbe mich."))
+                .andExpect(jsonPath("$.warnings[0]")
+                        .value("„ISTQB“ steht weder in deinem Profil noch in der Anzeige."));
 
         verify(coverLetterService).generate(
                 1L,
                 EMAIL,
                 "Java Backend Developer",
-                "de"
+                "de",
+                null
         );
     }
 
@@ -125,7 +134,8 @@ class CoverLetterControllerTest {
                 1L,
                 EMAIL,
                 "Java Backend Developer",
-                "de"
+                "de",
+                null
         )).thenThrow(new CvProfileNotConfirmedException(
                 "Please confirm your CV profile first."
         ));
@@ -147,7 +157,8 @@ class CoverLetterControllerTest {
                 1L,
                 EMAIL,
                 "Java Backend Developer",
-                "fr"
+                "fr",
+                null
         )).thenThrow(new IllegalArgumentException(
                 "Language must be either 'de' or 'en'."
         ));
@@ -177,7 +188,8 @@ class CoverLetterControllerTest {
                 1L,
                 EMAIL,
                 "Java Backend Developer",
-                "de"
+                "de",
+                null
         )).thenThrow(new LlmAnalysisService.RateLimitException(
                 "AI service limit reached."
         ));
@@ -189,5 +201,70 @@ class CoverLetterControllerTest {
                 .andExpect(content().string(
                         "AI service limit reached."
                 ));
+    }
+
+    @Test
+    void generateShouldReturn503WhenAiServiceIsUnreachable()
+            throws Exception {
+
+        when(coverLetterService.generate(
+                1L,
+                EMAIL,
+                "Java Backend Developer",
+                "de",
+                null
+        )).thenThrow(new LlmUnavailableException(
+                "The AI service is currently not reachable. Please try again later.",
+                new RuntimeException("timeout")
+        ));
+
+        mockMvc.perform(post("/api/cover-letters/generate")
+                        .contentType("application/json")
+                        .content(validRequest()))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void generateShouldPassRequirementsToService() throws Exception {
+
+        when(coverLetterService.generate(
+                eq(1L),
+                eq(EMAIL),
+                eq("Java Backend Developer"),
+                eq("de"),
+                any()
+        )).thenReturn(new CoverLetterService.CoverLetterResult("Text", List.of()));
+
+        mockMvc.perform(post("/api/cover-letters/generate")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                    "cvProfileId": 1,
+                                    "jobAdvertisement": "Java Backend Developer",
+                                    "language": "de",
+                                    "requirements": [
+                                        {
+                                            "requirement": "Deutsch mindestens C1",
+                                            "priority": "MUST",
+                                            "category": "LANGUAGE",
+                                            "evidence": "mindestens C1-Level"
+                                        }
+                                    ]
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        verify(coverLetterService).generate(
+                eq(1L),
+                eq(EMAIL),
+                eq("Java Backend Developer"),
+                eq("de"),
+                eq(List.of(new JobRequirement(
+                        "Deutsch mindestens C1",
+                        JobRequirement.Priority.MUST,
+                        JobRequirement.Category.LANGUAGE,
+                        "mindestens C1-Level"
+                )))
+        );
     }
 }

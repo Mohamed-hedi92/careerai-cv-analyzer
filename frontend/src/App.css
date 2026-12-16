@@ -896,3 +896,125 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Job requirements ===== */
+
+.requirement-group {
+  margin-bottom: 18px;
+}
+
+.card .requirement-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.requirement-count {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.requirement-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.requirement-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.requirement-list li:last-child {
+  border-bottom: none;
+}
+
+.requirement-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.requirement-category {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.requirement-evidence {
+  quotes: '\201E' '\201C';
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.requirements.compact .requirement-list li {
+  padding: 6px 0;
+}
+
+.requirement-company {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.requirement-discarded {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.cover-requirements {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: -4px 0 20px;
+  font-size: 13px;
+}
+
+.cover-requirements details {
+  width: 100%;
+}
+
+.cover-requirements summary {
+  cursor: pointer;
+  color: var(--success);
+  font-weight: 650;
+}
+
+.cover-requirements .requirements {
+  margin-top: 12px;
+}
+
+.cover-requirements-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.cover-warnings {
+  margin-top: 18px;
+  margin-bottom: 14px;
+  background: #fff8e6;
+  border-color: #f3dfa6;
+}
+
+.cover-warnings ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}

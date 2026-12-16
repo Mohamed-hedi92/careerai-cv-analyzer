@@ -4,12 +4,14 @@ import './App.css';
 import Auth from './Auth';
 import { apiFetch } from './api';
 import ProfileEditor from './ProfileEditor';
+import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
 
 const API_URL = 'http://localhost:8080/api/analysis';
 const PROFILE_API_URL = 'http://localhost:8080/api/cv-profiles';
 const AUTH_API_URL = 'http://localhost:8080/api/auth';
 const COVER_LETTER_API_URL = 'http://localhost:8080/api/cover-letters';
+const REQUIREMENTS_API_URL = 'http://localhost:8080/api/job-requirements';
 
 const modules = [
   {
@@ -24,9 +26,9 @@ const modules = [
     id: 'extractor',
     icon: '⚙',
     title: 'Job Requirement Extractor',
-    description: 'Anforderungen aus Stellenanzeigen extrahieren.',
-    status: 'Geplant',
-    available: false,
+    description: 'Pflicht- und optionale Anforderungen aus Stellenanzeigen erkennen.',
+    status: 'Verfügbar',
+    available: true,
   },
   {
     id: 'cover-letter',
@@ -132,8 +134,24 @@ export default function App() {
   const [coverLoading, setCoverLoading] = useState(false);
   const [coverError, setCoverError] = useState('');
   const [coverCopied, setCoverCopied] = useState(false);
+  const [coverWarnings, setCoverWarnings] = useState([]);
+  // Erkannte Anforderungen gelten nur für genau den Anzeigentext,
+  // aus dem sie stammen (coverRequirementsAd).
+  const [coverRequirements, setCoverRequirements] = useState(null);
+  const [coverRequirementsAd, setCoverRequirementsAd] = useState('');
+  const [coverRequirementsLoading, setCoverRequirementsLoading] = useState(false);
+
+  // Job Requirement Extractor
+  const [reqJobAd, setReqJobAd] = useState('');
+  const [reqResult, setReqResult] = useState(null);
+  const [reqLoading, setReqLoading] = useState(false);
+  const [reqError, setReqError] = useState('');
 
   const profileConfirmed = profileData?.reviewStatus === 'CONFIRMED';
+
+  const coverRequirementsCurrent =
+    Array.isArray(coverRequirements) &&
+    coverRequirementsAd === coverJobAd.trim();
 
   const personalInfoErrors = editingProfile
     ? validatePersonalInfo(profileDraft?.personalInfo || {})
@@ -238,6 +256,13 @@ export default function App() {
       setCoverLetter('');
       setCoverError('');
       setCoverCopied(false);
+      setCoverWarnings([]);
+      setCoverRequirements(null);
+      setCoverRequirementsAd('');
+
+      setReqJobAd('');
+      setReqResult(null);
+      setReqError('');
     } catch (err) {
       setLogoutError(
         err.message || 'Beim Abmelden ist ein Fehler aufgetreten.'
@@ -532,6 +557,86 @@ export default function App() {
     );
   }
 
+  // Anforderungen einer Stellenanzeige erkennen lassen
+  async function requestRequirements(jobAdvertisement) {
+    const res = await apiFetch(`${REQUIREMENTS_API_URL}/extract`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ jobAdvertisement }),
+    });
+
+    if (!res.ok) {
+      throw new Error(
+        await readErrorMessage(res, 'Anforderungen konnten nicht erkannt werden.')
+      );
+    }
+
+    return res.json();
+  }
+
+  async function handleExtractRequirements(e) {
+    e.preventDefault();
+
+    setReqError('');
+    setReqResult(null);
+
+    const jobAdvertisement = reqJobAd.trim();
+
+    if (!jobAdvertisement) {
+      setReqError('Bitte füge die Stellenanzeige ein.');
+      return;
+    }
+
+    setReqLoading(true);
+
+    try {
+      setReqResult(await requestRequirements(jobAdvertisement));
+    } catch (err) {
+      setReqError(err.message || 'Beim Erkennen ist ein Fehler aufgetreten.');
+    } finally {
+      setReqLoading(false);
+    }
+  }
+
+  // Ergebnis des Extractors für das Anschreiben übernehmen
+  function applyRequirementsToCoverLetter() {
+    const jobAdvertisement = reqJobAd.trim();
+
+    setCoverJobAd(jobAdvertisement);
+    setCoverRequirements(reqResult?.requirements || []);
+    setCoverRequirementsAd(jobAdvertisement);
+    setCoverLetter('');
+    setCoverWarnings([]);
+    setCoverError('');
+    setActivePage('cover-letter');
+  }
+
+  // Auf der Anschreiben-Seite: Anforderungen der eingefügten Anzeige erkennen
+  async function detectCoverRequirements() {
+    const jobAdvertisement = coverJobAd.trim();
+
+    setCoverError('');
+
+    if (!jobAdvertisement) {
+      setCoverError('Bitte füge zuerst die Stellenanzeige ein.');
+      return;
+    }
+
+    setCoverRequirementsLoading(true);
+
+    try {
+      const data = await requestRequirements(jobAdvertisement);
+      setCoverRequirements(data.requirements || []);
+      setCoverRequirementsAd(jobAdvertisement);
+    } catch (err) {
+      setCoverError(err.message || 'Beim Erkennen ist ein Fehler aufgetreten.');
+    } finally {
+      setCoverRequirementsLoading(false);
+    }
+  }
+
   // Profil nach der Prüfung bestätigen. Erst dann sind Anschreiben möglich.
   async function confirmProfile() {
     if (!profileId) {
@@ -572,6 +677,7 @@ export default function App() {
 
     setCoverError('');
     setCoverCopied(false);
+    setCoverWarnings([]);
 
     if (!profileId || !profileConfirmed) {
       setCoverError('Bitte bestätige zuerst dein CV-Profil.');
@@ -604,6 +710,7 @@ export default function App() {
           cvProfileId: profileId,
           jobAdvertisement,
           language: coverLanguage,
+          requirements: coverRequirementsCurrent ? coverRequirements : null,
         }),
       });
 
@@ -615,6 +722,7 @@ export default function App() {
 
       const data = await res.json();
       setCoverLetter(data.coverLetter || '');
+      setCoverWarnings(Array.isArray(data.warnings) ? data.warnings : []);
     } catch (err) {
       setCoverError(
         err.message || 'Beim Erstellen ist ein Fehler aufgetreten.'
@@ -701,6 +809,16 @@ export default function App() {
 
           <button
             className={`nav-item ${
+              activePage === 'extractor' ? 'active' : ''
+            }`}
+            onClick={() => setActivePage('extractor')}
+          >
+            <span className="nav-icon">⚙</span>
+            Anforderungen
+          </button>
+
+          <button
+            className={`nav-item ${
               activePage === 'cover-letter' ? 'active' : ''
             }`}
             onClick={() => setActivePage('cover-letter')}
@@ -746,6 +864,7 @@ export default function App() {
               {activePage === 'dashboard' && 'Dashboard'}
               {activePage === 'analyzer' && 'CV Analyzer'}
               {activePage === 'profile' && 'Mein CV-Profil'}
+              {activePage === 'extractor' && 'Anforderungen'}
               {activePage === 'cover-letter' && 'Anschreiben'}
             </strong>
           </div>
@@ -1492,6 +1611,106 @@ export default function App() {
             </>
           )}
 
+          {/* Job Requirement Extractor */}
+          {activePage === 'extractor' && (
+            <>
+              <section className="welcome-section">
+                <div>
+                  <p className="eyebrow">MODUL 02</p>
+
+                  <h1>Anforderungen</h1>
+
+                  <p>
+                    Erkenne Pflicht- und optionale Anforderungen einer
+                    Stellenanzeige. Jede Anforderung ist mit einem Zitat aus
+                    der Anzeige belegt.
+                  </p>
+                </div>
+              </section>
+
+              <form
+                onSubmit={handleExtractRequirements}
+                className="card analyzer-form"
+              >
+                <label className="label">
+                  Stellenanzeige
+
+                  <textarea
+                    rows={10}
+                    value={reqJobAd}
+                    onChange={(e) => setReqJobAd(e.target.value)}
+                    maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
+                    placeholder="Füge hier den vollständigen Text der Stellenanzeige ein..."
+                    className="textarea"
+                  />
+
+                  <span className="char-counter">
+                    {reqJobAd.length.toLocaleString('de-DE')} /{' '}
+                    {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString('de-DE')} Zeichen
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={reqLoading}
+                  className="primary-button"
+                >
+                  {reqLoading
+                    ? 'Anforderungen werden erkannt ...'
+                    : 'Anforderungen erkennen →'}
+                </button>
+              </form>
+
+              {reqError && <p className="error">{reqError}</p>}
+
+              {reqResult && (
+                <section className="results">
+                  <div className="card">
+                    <div className="profile-section-heading">
+                      <h2>
+                        {reqResult.jobTitle || 'Erkannte Anforderungen'}
+                        {reqResult.company && (
+                          <span className="requirement-company">
+                            {' '}· {reqResult.company}
+                          </span>
+                        )}
+                      </h2>
+
+                      {profileConfirmed && (
+                        <button
+                          type="button"
+                          className="module-link"
+                          onClick={applyRequirementsToCoverLetter}
+                        >
+                          Anschreiben erstellen →
+                        </button>
+                      )}
+                    </div>
+
+                    <RequirementList requirements={reqResult.requirements} />
+
+                    {reqResult.discardedWithoutEvidence > 0 && (
+                      <p className="requirement-discarded">
+                        {reqResult.discardedWithoutEvidence}{' '}
+                        {reqResult.discardedWithoutEvidence === 1
+                          ? 'Anforderung wurde verworfen, weil ihr Zitat'
+                          : 'Anforderungen wurden verworfen, weil ihr Zitat'}{' '}
+                        nicht in der Anzeige vorkommt.
+                      </p>
+                    )}
+
+                    {!profileConfirmed && (
+                      <p className="requirement-discarded">
+                        Für ein Anschreiben mit diesen Anforderungen bestätige
+                        zuerst dein CV-Profil.
+                      </p>
+                    )}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
           {/* Cover Letter */}
           {activePage === 'cover-letter' && (
             <>
@@ -1585,6 +1804,39 @@ export default function App() {
                     </span>
                   </label>
 
+                  <div className="cover-requirements">
+                    {coverRequirementsCurrent ? (
+                      <details>
+                        <summary>
+                          ✓ {coverRequirements.length} Anforderungen erkannt – das
+                          Anschreiben geht gezielt auf die Pflichtanforderungen ein,
+                          die dein Profil belegt.
+                        </summary>
+
+                        <RequirementList requirements={coverRequirements} compact />
+                      </details>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={detectCoverRequirements}
+                          disabled={coverRequirementsLoading || !coverJobAd.trim()}
+                        >
+                          {coverRequirementsLoading
+                            ? 'Anforderungen werden erkannt ...'
+                            : 'Anforderungen erkennen (empfohlen)'}
+                        </button>
+
+                        <span className="cover-requirements-hint">
+                          {coverRequirements
+                            ? 'Die Anzeige wurde geändert. Erkenne die Anforderungen erneut.'
+                            : 'Damit spricht das Anschreiben Pflichtanforderungen wie Abschluss oder Sprachniveau gezielt an.'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
                   <fieldset className="language-choice">
                     <legend>Sprache des Anschreibens</legend>
 
@@ -1651,6 +1903,28 @@ export default function App() {
                       aria-label="Erstelltes Anschreiben"
                     />
                   </div>
+
+                  {coverWarnings.length > 0 && (
+                    <div className="info-section cover-warnings">
+                      <div className="info-icon">!</div>
+
+                      <div>
+                        <h3>Diese Angaben bitte prüfen</h3>
+
+                        <p>
+                          Sie stehen weder in deinem bestätigten Profil noch in
+                          der Anzeige. Behalte sie nur, wenn sie stimmen und du
+                          sie im Gespräch belegen kannst.
+                        </p>
+
+                        <ul>
+                          {coverWarnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="info-section">
                     <div className="info-icon">i</div>

@@ -98,6 +98,14 @@ class RateLimitFilterTest {
         assertRejected(post("/api/analysis/", "10.0.0.1"));
     }
 
+    @Test
+    void requirementExtractionCountsAsLlmCall() throws Exception {
+        authenticateAs("alice@example.com");
+        assertPassed(post("/api/job-requirements/extract", "10.0.0.1"));
+        assertPassed(post("/api/cover-letters/generate", "10.0.0.1"));
+        assertRejected(post("/api/job-requirements/extract", "10.0.0.1"));
+    }
+
     private static MockHttpServletRequest post(String uri, String remoteAddr) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
         request.setRemoteAddr(remoteAddr);
