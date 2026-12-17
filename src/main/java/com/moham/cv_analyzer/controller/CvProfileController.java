@@ -8,6 +8,7 @@ import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.service.CvProfileExtractionService;
 import com.moham.cv_analyzer.service.CvProfileService;
+import com.moham.cv_analyzer.service.InvalidPdfException;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
 import com.moham.cv_analyzer.service.PdfExtractionService;
 
@@ -103,6 +104,9 @@ public class CvProfileController {
             log.warn("CV extraction: unusable AI answer: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                     .body(Map.of("error", "The AI answer was incomplete. Please try again."));
+
+        } catch (InvalidPdfException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
 
         } catch (IOException | IllegalArgumentException e) {
             log.warn("CV extraction input error: {}", e.getMessage());

@@ -17,6 +17,13 @@ jobs:
           java-version: '17'
           cache: maven
 
+      # cache: maven covers ~/.m2/repository, not the Maven distribution
+      # that mvnw downloads. Its download failed twice; keep it between runs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       # GitHub-hosted Ubuntu runners have Docker, so the PostgreSQL 17
       # Testcontainers tests run. -Drequire.docker=true makes them fail
       # instead of being skipped if Docker is ever missing.

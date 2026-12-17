@@ -1,21 +1,76 @@
 package com.moham.cv_analyzer.service;
 
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
+/**
+ * Reads the text of an uploaded CV.
+ *
+ * <p>The upload is checked before PDFBox parses it: it must carry a PDF
+ * header (the browser's content type is not trusted) and may have at most
+ * {@code pdf.max-pages} pages. PDFBox buffers into temporary files instead
+ * of the heap, so a large or crafted file cannot fill the memory. The upload
+ * size itself is limited by spring.servlet.multipart.max-file-size.
+ */
 @Service
 public class PdfExtractionService {
 
+    /** PDF readers accept the header anywhere in the first 1024 bytes. */
+    static final int HEADER_SEARCH_LENGTH = 1024;
+    private static final byte[] PDF_HEADER = "%PDF-".getBytes(StandardCharsets.US_ASCII);
+
+    private final int maxPages;
+
+    public PdfExtractionService(@Value("${pdf.max-pages:10}") int maxPages) {
+        this.maxPages = maxPages;
+    }
+
     public String extractText(InputStream inputStream) throws IOException {
         byte[] bytes = inputStream.readAllBytes();
-        try (PDDocument document = Loader.loadPDF(bytes)) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            return stripper.getText(document);
+        if (!hasPdfHeader(bytes)) {
+            throw new InvalidPdfException("The file is not a PDF.");
         }
+
+        PDDocument document;
+        try {
+            document = Loader.loadPDF(bytes, "", null, null, IOUtils.createTempFileOnlyStreamCache());
+        } catch (InvalidPasswordException e) {
+            throw new InvalidPdfException("The PDF is password protected.", e);
+        } catch (IOException e) {
+            throw new InvalidPdfException("The PDF could not be read. It may be damaged.", e);
+        }
+
+        try (document) {
+            if (document.getNumberOfPages() > maxPages) {
+                throw new InvalidPdfException("The PDF has more than " + maxPages + " pages.");
+            }
+            return new PDFTextStripper().getText(document);
+        }
+    }
+
+    static boolean hasPdfHeader(byte[] bytes) {
+        int limit = Math.min(bytes.length, HEADER_SEARCH_LENGTH) - PDF_HEADER.length;
+        for (int start = 0; start <= limit; start++) {
+            boolean match = true;
+            for (int i = 0; i < PDF_HEADER.length; i++) {
+                if (bytes[start + i] != PDF_HEADER[i]) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) {
+                return true;
+            }
+        }
+        return false;
     }
 }
