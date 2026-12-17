@@ -16,28 +16,31 @@ const REQUIREMENTS_API_URL = `${API_BASE_URL}/job-requirements`;
 const modules = [
   {
     id: 'analyzer',
-    title: 'CV Analyzer',
+    title: 'CV-Analyse',
+    action: 'CV-Analyse öffnen',
     description: 'Lebenslauf mit Stellenanzeigen vergleichen.',
     status: 'Verfügbar',
     available: true,
   },
   {
     id: 'extractor',
-    title: 'Job Requirement Extractor',
+    title: 'Anforderungen',
+    action: 'Anforderungen öffnen',
     description: 'Pflicht- und optionale Anforderungen aus Stellenanzeigen erkennen.',
     status: 'Verfügbar',
     available: true,
   },
   {
     id: 'cover-letter',
-    title: 'Cover Letter Generator',
+    title: 'Anschreiben',
+    action: 'Anschreiben öffnen',
     description: 'Individuelle Anschreiben aus deinem bestätigten Profil erstellen.',
     status: 'Verfügbar',
     available: true,
   },
   {
     id: 'interview',
-    title: 'Interview Coach',
+    title: 'Vorstellungsgespräch',
     description: 'Vorstellungsgespräche gezielt vorbereiten.',
     status: 'Geplant',
     available: false,
@@ -146,6 +149,16 @@ export default function App() {
   const [reqError, setReqError] = useState('');
 
   const profileConfirmed = profileData?.reviewStatus === 'CONFIRMED';
+
+  // Screenreader hören so, dass etwas läuft. Der Button-Text allein wird nicht angesagt.
+  const busyMessage =
+    (loading && 'Analyse läuft.') ||
+    (profileLoading && 'Lebenslauf wird gelesen.') ||
+    (profileSaving && 'Profil wird gespeichert.') ||
+    (profileConfirming && 'Profil wird bestätigt.') ||
+    ((reqLoading || coverRequirementsLoading) && 'Anforderungen werden erkannt.') ||
+    (coverLoading && 'Anschreiben wird erstellt. Das kann bis zu zwei Minuten dauern.') ||
+    '';
 
   const coverRequirementsCurrent =
     Array.isArray(coverRequirements) &&
@@ -282,7 +295,7 @@ export default function App() {
       resetUserData();
     } catch (err) {
       setLogoutError(
-        err.message || 'Beim Abmelden ist ein Fehler aufgetreten.'
+        err.message || 'Abmelden hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.'
       );
     } finally {
       setLogoutLoading(false);
@@ -322,13 +335,13 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          data.error || data.message || 'Ein Fehler ist aufgetreten.'
+          data.error || data.message || 'Die Analyse hat nicht geklappt. Versuche es noch einmal.'
         );
       }
 
       setResult(data);
     } catch (err) {
-      setError(err.message || 'Die Analyse ist fehlgeschlagen.');
+      setError(err.message || 'Die Analyse hat nicht geklappt. Die Ursache ist unklar. Versuche es in einer Minute noch einmal.');
     } finally {
       setLoading(false);
     }
@@ -392,7 +405,7 @@ export default function App() {
       setCoverError('');
     } catch (err) {
       setProfileError(
-        err.message || 'Beim Extrahieren ist ein Fehler aufgetreten.'
+        err.message || 'Das Profil konnte nicht aus dem PDF gelesen werden. Versuche es noch einmal.'
       );
     } finally {
       setProfileLoading(false);
@@ -409,7 +422,7 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          await readErrorMessage(res, 'Profile konnten nicht geladen werden.')
+          await readErrorMessage(res, 'Deine Profile konnten nicht geladen werden. Lade die Seite neu.')
         );
       }
 
@@ -422,7 +435,7 @@ export default function App() {
       }
     } catch (err) {
       setProfileError(
-        err.message || 'Profile konnten nicht geladen werden.'
+        err.message || 'Deine Profile konnten nicht geladen werden. Lade die Seite neu.'
       );
     } finally {
       setProfilesLoading(false);
@@ -492,7 +505,7 @@ export default function App() {
       }
     } catch (err) {
       setProfileError(
-        err.message || 'Beim Löschen ist ein Fehler aufgetreten.'
+        err.message || 'Löschen hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.'
       );
     } finally {
       setDeletingProfileId(null);
@@ -552,7 +565,7 @@ export default function App() {
       updateProfileSummary(profileId, data.profile);
     } catch (err) {
       setProfileError(
-        err.message || 'Beim Speichern ist ein Fehler aufgetreten.'
+        err.message || 'Speichern hat nicht geklappt. Versuche es noch einmal.'
       );
     } finally {
       setProfileSaving(false);
@@ -611,7 +624,7 @@ export default function App() {
     try {
       setReqResult(await requestRequirements(jobAdvertisement));
     } catch (err) {
-      setReqError(err.message || 'Beim Erkennen ist ein Fehler aufgetreten.');
+      setReqError(err.message || 'Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal.');
     } finally {
       setReqLoading(false);
     }
@@ -649,7 +662,7 @@ export default function App() {
       setCoverRequirements(data.requirements || []);
       setCoverRequirementsAd(jobAdvertisement);
     } catch (err) {
-      setCoverError(err.message || 'Beim Erkennen ist ein Fehler aufgetreten.');
+      setCoverError(err.message || 'Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal.');
     } finally {
       setCoverRequirementsLoading(false);
     }
@@ -682,7 +695,7 @@ export default function App() {
       updateProfileSummary(profileId, data.profile);
     } catch (err) {
       setProfileError(
-        err.message || 'Beim Bestätigen ist ein Fehler aufgetreten.'
+        err.message || 'Bestätigen hat nicht geklappt. Versuche es noch einmal.'
       );
     } finally {
       setProfileConfirming(false);
@@ -745,7 +758,7 @@ export default function App() {
       setCoverCorrections(Array.isArray(data.corrections) ? data.corrections : []);
     } catch (err) {
       setCoverError(
-        err.message || 'Beim Erstellen ist ein Fehler aufgetreten.'
+        err.message || 'Das Anschreiben konnte nicht erstellt werden. Die Ursache ist unklar. Versuche es in einer Minute noch einmal.'
       );
     } finally {
       setCoverLoading(false);
@@ -790,7 +803,7 @@ export default function App() {
 
           <div>
             <h2>CareerAI</h2>
-            <span>Career Assistant</span>
+            <span>Karriere-Assistent</span>
           </div>
         </div>
 
@@ -801,6 +814,7 @@ export default function App() {
             className={`nav-item ${
               activePage === 'dashboard' ? 'active' : ''
             }`}
+          aria-current={activePage === 'dashboard' ? 'page' : undefined}
             onClick={() => setActivePage('dashboard')}
           >
             Dashboard
@@ -810,15 +824,17 @@ export default function App() {
             className={`nav-item ${
               activePage === 'analyzer' ? 'active' : ''
             }`}
+          aria-current={activePage === 'analyzer' ? 'page' : undefined}
             onClick={openAnalyzer}
           >
-            CV Analyzer
+            CV-Analyse
           </button>
 
           <button
             className={`nav-item ${
               activePage === 'profile' ? 'active' : ''
             }`}
+          aria-current={activePage === 'profile' ? 'page' : undefined}
             onClick={() => setActivePage('profile')}
           >
             Mein CV-Profil
@@ -828,6 +844,7 @@ export default function App() {
             className={`nav-item ${
               activePage === 'extractor' ? 'active' : ''
             }`}
+          aria-current={activePage === 'extractor' ? 'page' : undefined}
             onClick={() => setActivePage('extractor')}
           >
             Anforderungen
@@ -837,6 +854,7 @@ export default function App() {
             className={`nav-item ${
               activePage === 'cover-letter' ? 'active' : ''
             }`}
+          aria-current={activePage === 'cover-letter' ? 'page' : undefined}
             onClick={() => setActivePage('cover-letter')}
           >
             Anschreiben
@@ -876,7 +894,7 @@ export default function App() {
 
             <strong>
               {activePage === 'dashboard' && 'Dashboard'}
-              {activePage === 'analyzer' && 'CV Analyzer'}
+              {activePage === 'analyzer' && 'CV-Analyse'}
               {activePage === 'profile' && 'Mein CV-Profil'}
               {activePage === 'extractor' && 'Anforderungen'}
               {activePage === 'cover-letter' && 'Anschreiben'}
@@ -884,10 +902,6 @@ export default function App() {
           </div>
 
           <div className="topbar-right">
-            <span className="topbar-status">
-              System bereit
-            </span>
-
             <button
               type="button"
               className="module-link"
@@ -901,8 +915,10 @@ export default function App() {
         </header>
 
         {logoutError && (
-          <p className="error">{logoutError}</p>
+          <p className="error" role="alert">{logoutError}</p>
         )}
+
+        <p className="visually-hidden" role="status">{busyMessage}</p>
 
         <div className="page-content">
 
@@ -916,8 +932,9 @@ export default function App() {
                   <h1>Willkommen bei CareerAI</h1>
 
                   <p>
-                    Alle Werkzeuge für deine nächste berufliche
-                    Entwicklung an einem Ort.
+                    Lebenslauf prüfen, Anforderungen einer Stelle
+                    erkennen und ein Anschreiben aus deinem bestätigten
+                    Profil erstellen.
                   </p>
                 </div>
 
@@ -925,7 +942,7 @@ export default function App() {
                   className="primary-button"
                   onClick={openAnalyzer}
                 >
-                  Analyse starten
+                  Zur CV-Analyse
                 </button>
 
               </section>
@@ -935,9 +952,6 @@ export default function App() {
                 <div className="section-heading">
                   <div>
                     <h2>Deine Module</h2>
-                    <p>
-                      Wähle das Werkzeug, mit dem du arbeiten möchtest.
-                    </p>
                   </div>
                 </div>
 
@@ -973,7 +987,7 @@ export default function App() {
                         onClick={() => setActivePage(module.id)}
                       >
                         {module.available
-                          ? 'Modul öffnen'
+                          ? module.action
                           : 'In Entwicklung'}
                       </button>
 
@@ -989,13 +1003,13 @@ export default function App() {
                 <div className="info-icon">i</div>
 
                 <div>
-                  <h3>Ein gemeinsamer Karrierebereich</h3>
+                  <h3>So gehst du vor</h3>
 
-                  <p>
-                    CV-Analyse, Stellenanforderungen, Anschreiben
-                    und Interviewvorbereitung werden miteinander
-                    verbunden. Die Module werden schrittweise ergänzt.
-                  </p>
+                  <ol className="info-steps">
+                    <li>Lebenslauf hochladen und Profil bestätigen.</li>
+                    <li>Anforderungen der Stelle erkennen.</li>
+                    <li>Anschreiben erstellen und prüfen.</li>
+                  </ol>
                 </div>
 
               </section>
@@ -1009,7 +1023,7 @@ export default function App() {
 
                 <div>
 
-                  <h1>CV Analyzer</h1>
+                  <h1>CV-Analyse</h1>
 
                   <p>
                     Vergleiche deinen Lebenslauf mit einer
@@ -1063,20 +1077,20 @@ export default function App() {
                 >
                   {loading
                     ? 'Analyse läuft ...'
-                    : 'CV jetzt analysieren'}
+                    : 'CV analysieren'}
                 </button>
 
               </form>
 
               {error && (
-                <p className="error">{error}</p>
+                <p className="error" role="alert">{error}</p>
               )}
 
               {result && (
                 <section className="results">
 
                   <div className="score-card">
-                    <h2>Matching Score</h2>
+                    <h2>Übereinstimmung</h2>
 
                     <div className="score">
                       {result.matchScore}
@@ -1089,7 +1103,7 @@ export default function App() {
                   </div>
 
                   <div className="card">
-                    <h3>✓ Passende Kompetenzen</h3>
+                    <h3>Passende Kompetenzen</h3>
 
                     {result.matchingSkills?.length === 0 && (
                       <p>
@@ -1110,7 +1124,7 @@ export default function App() {
                   </div>
 
                   <div className="card">
-                    <h3>! Mögliche Lücken</h3>
+                    <h3>Mögliche Lücken</h3>
 
                     {result.gaps?.length === 0 && (
                       <p>Keine Lücken gefunden.</p>
@@ -1306,7 +1320,7 @@ export default function App() {
               </form>
 
               {profileError && (
-                <p className="error">{profileError}</p>
+                <p className="error" role="alert">{profileError}</p>
               )}
 
               {profileData && (
@@ -1331,10 +1345,6 @@ export default function App() {
                         </button>
                       )}
                     </div>
-
-                    <p>
-                      <strong>Profil-ID:</strong> {profileId}
-                    </p>
 
                     <p>
                       <strong>Status:</strong>{' '}
@@ -1595,7 +1605,7 @@ export default function App() {
                         >
                           {profileConfirming
                             ? 'Wird bestätigt ...'
-                            : 'Angaben geprüft – Profil bestätigen'}
+                            : 'Profil bestätigen'}
                         </button>
 
                         {editingProfile && (
@@ -1662,7 +1672,7 @@ export default function App() {
                 </button>
               </form>
 
-              {reqError && <p className="error">{reqError}</p>}
+              {reqError && <p className="error" role="alert">{reqError}</p>}
 
               {reqResult && (
                 <section className="results">
@@ -1832,7 +1842,7 @@ export default function App() {
                         >
                           {coverRequirementsLoading
                             ? 'Anforderungen werden erkannt ...'
-                            : 'Anforderungen erkennen (empfohlen)'}
+                            : 'Anforderungen erkennen'}
                         </button>
 
                         <span className="cover-requirements-hint">
@@ -1889,7 +1899,7 @@ export default function App() {
                 </form>
               )}
 
-              {coverError && <p className="error">{coverError}</p>}
+              {coverError && <p className="error" role="alert">{coverError}</p>}
 
               {coverLetter && (
                 <section className="results">
@@ -1902,7 +1912,7 @@ export default function App() {
                         className="module-link"
                         onClick={copyCoverLetter}
                       >
-                        {coverCopied ? 'Kopiert ✓' : 'Text kopieren'}
+                        {coverCopied ? 'Kopiert' : 'Text kopieren'}
                       </button>
                     </div>
 

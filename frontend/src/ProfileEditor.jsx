@@ -145,9 +145,11 @@ export default function ProfileEditor({ draft, errors, onChange }) {
                 type={field.type}
                 value={personalInfo[field.key] || ''}
                 onChange={(e) => updatePersonalInfo(field.key, e.target.value)}
+                aria-invalid={errors[field.key] ? true : undefined}
+                aria-describedby={errors[field.key] ? `personal-${field.key}-error` : undefined}
               />
               {errors[field.key] && (
-                <span className="field-error">{errors[field.key]}</span>
+                <span className="field-error" id={`personal-${field.key}-error`}>{errors[field.key]}</span>
               )}
             </label>
           ))}
