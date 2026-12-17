@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import './App.css';
 import Auth from './Auth';
-import { apiFetch } from './api';
+import { apiFetch, SESSION_EXPIRED_EVENT } from './api';
 import ProfileEditor from './ProfileEditor';
 import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
@@ -100,6 +100,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [logoutError, setLogoutError] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
 
   // CV Analyzer
   const [file, setFile] = useState(null);
@@ -211,12 +212,60 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userEmail]);
 
+  // Abgelaufene Sitzung: zurück zur Anmeldung, mit Hinweis.
+  useEffect(() => {
+    function handleSessionExpired() {
+      resetUserData();
+      setUser(null);
+      setSessionNotice('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+    }
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    // resetUserData nutzt nur State-Setter, die sich nie ändern.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Nach erfolgreicher Anmeldung den Benutzer übernehmen
   function handleAuthSuccess(data) {
     setUser(data);
+    setSessionNotice('');
     setLogoutError('');
     setError('');
     setActivePage('dashboard');
+  }
+
+  // Benutzerbezogene Daten aus dem Frontend zurücksetzen (Abmelden, abgelaufene Sitzung)
+  function resetUserData() {
+    setActivePage('dashboard');
+
+    setFile(null);
+    setJobAd('');
+    setResult(null);
+    setError('');
+
+    setProfileFile(null);
+    setProfileData(null);
+    setProfileDraft(null);
+    setProfileId(null);
+    setProfileError('');
+    setEditingProfile(false);
+    setProfiles([]);
+    setPendingDeleteId(null);
+
+    setCoverJobAd('');
+    setCoverLanguage('de');
+    setCoverLetter('');
+    setCoverError('');
+    setCoverCopied(false);
+    setCoverWarnings([]);
+    setCoverCorrections([]);
+    setCoverRequirements(null);
+    setCoverRequirementsAd('');
+
+    setReqJobAd('');
+    setReqResult(null);
+    setReqError('');
   }
 
   // Benutzer abmelden
@@ -234,37 +283,7 @@ export default function App() {
       }
 
       setUser(null);
-
-      // Benutzerbezogene Daten aus dem Frontend zurücksetzen
-      setActivePage('dashboard');
-
-      setFile(null);
-      setJobAd('');
-      setResult(null);
-      setError('');
-
-      setProfileFile(null);
-      setProfileData(null);
-      setProfileDraft(null);
-      setProfileId(null);
-      setProfileError('');
-      setEditingProfile(false);
-      setProfiles([]);
-      setPendingDeleteId(null);
-
-      setCoverJobAd('');
-      setCoverLanguage('de');
-      setCoverLetter('');
-      setCoverError('');
-      setCoverCopied(false);
-      setCoverWarnings([]);
-      setCoverCorrections([]);
-      setCoverRequirements(null);
-      setCoverRequirementsAd('');
-
-      setReqJobAd('');
-      setReqResult(null);
-      setReqError('');
+      resetUserData();
     } catch (err) {
       setLogoutError(
         err.message || 'Beim Abmelden ist ein Fehler aufgetreten.'
@@ -761,7 +780,7 @@ export default function App() {
 
   // Ohne Anmeldung keinen Zugriff auf den Arbeitsbereich
   if (!user) {
-    return <Auth onAuthSuccess={handleAuthSuccess} />;
+    return <Auth onAuthSuccess={handleAuthSuccess} notice={sessionNotice} />;
   }
 
   return (

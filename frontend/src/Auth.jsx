@@ -4,13 +4,13 @@ import './Auth.css';
 
 const AUTH_API_URL = 'http://localhost:8080/api/auth';
 
-export default function Auth({ onAuthSuccess }) {
+export default function Auth({ onAuthSuccess, notice = '' }) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(notice);
 
   const isLogin = mode === 'login';
 

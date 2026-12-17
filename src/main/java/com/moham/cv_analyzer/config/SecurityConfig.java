@@ -65,18 +65,39 @@ public class SecurityConfig {
                                 response.setStatus(HttpServletResponse.SC_NO_CONTENT)
                         )
                 )
+                // JSON instead of an empty 403: 401 when the session is missing
+                // or expired (the frontend then shows the login), 403 when a
+                // logged-in request is refused (e.g. missing CSRF token).
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, exception) ->
+                                writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                                        "Authentication required."))
+                        .accessDeniedHandler((request, response, exception) ->
+                                writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                                        "Access denied."))
+                )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/auth/register",
                                 "/api/auth/login",
-                                "/api/auth/csrf"
+                                "/api/auth/csrf",
+                                "/api/health",
+                                "/error"
                         ).permitAll()
-                        .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/**").authenticated()
-                        .anyRequest().permitAll()
+                        // The backend serves only /api; everything else is closed.
+                        .anyRequest().denyAll()
                 );
 
         return http.build();
+    }
+
+    private static void writeError(HttpServletResponse response, int status, String message)
+            throws java.io.IOException {
+        response.setStatus(status);
+        response.setContentType("application/json;charset=UTF-8");
+        // Fixed messages without quotes or backslashes: no escaping needed.
+        response.getWriter().write("{\"error\":\"" + message + "\"}");
     }
 
     @Bean

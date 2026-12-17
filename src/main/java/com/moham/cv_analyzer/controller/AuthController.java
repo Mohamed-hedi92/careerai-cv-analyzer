@@ -5,7 +5,9 @@ import com.moham.cv_analyzer.dto.AuthResponse;
 import com.moham.cv_analyzer.dto.LoginRequest;
 import com.moham.cv_analyzer.dto.RegisterRequest;
 import com.moham.cv_analyzer.model.AppUser;
+import com.moham.cv_analyzer.service.EmailAlreadyRegisteredException;
 import com.moham.cv_analyzer.service.UserService;
+import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -21,6 +23,8 @@ import org.springframework.security.web.authentication.session.SessionAuthentica
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.csrf.CsrfToken;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -45,7 +49,7 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(
-            @RequestBody RegisterRequest request
+            @Valid @RequestBody RegisterRequest request
     ) {
         AppUser user = userService.register(
                 request.email(),
@@ -64,26 +68,11 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(
-            @RequestBody LoginRequest request,
+    public ResponseEntity<?> login(
+            @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        if (request == null
-                || request.email() == null
-                || request.email().isBlank()
-                || request.password() == null
-                || request.password().isBlank()) {
-
-            return ResponseEntity
-                    .badRequest()
-                    .body(new AuthResponse(
-                            null,
-                            null,
-                            "Bitte gib E-Mail-Adresse und Passwort ein."
-                    ));
-        }
-
         try {
             Authentication authentication =
                     authenticationManager.authenticate(
@@ -124,25 +113,22 @@ public class AuthController {
 
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
-                    .body(new AuthResponse(
-                            null,
-                            null,
-                            "E-Mail-Adresse oder Passwort ist falsch."
-                    ));
+                    .body(Map.of("error", "E-Mail-Adresse oder Passwort ist falsch."));
         }
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<AuthResponse> handleValidationError(
+    public ResponseEntity<Map<String, String>> handleValidationError(
             IllegalArgumentException exception
     ) {
-        return ResponseEntity
-                .badRequest()
-                .body(new AuthResponse(
-                        null,
-                        null,
-                        exception.getMessage()
-                ));
+        return ResponseEntity.badRequest().body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    public ResponseEntity<Map<String, String>> handleAlreadyRegistered(
+            EmailAlreadyRegisteredException exception
+    ) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", exception.getMessage()));
     }
 
     @GetMapping("/me")

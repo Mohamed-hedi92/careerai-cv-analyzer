@@ -1,5 +1,6 @@
 package com.moham.cv_analyzer.requirements;
 
+import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
 import org.slf4j.Logger;
@@ -12,6 +13,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 import java.util.Map;
 
 @RestController
@@ -20,7 +25,12 @@ public class JobRequirementController {
 
     private static final Logger log = LoggerFactory.getLogger(JobRequirementController.class);
 
-    public record ExtractRequest(String jobAdvertisement) {
+    public record ExtractRequest(
+            @NotBlank(message = "Job advertisement must not be empty.")
+            @Size(max = JobRequirementExtractionService.MAX_JOB_AD_LENGTH,
+                    message = "Job advertisement exceeds the maximum length.")
+            String jobAdvertisement
+    ) {
     }
 
     private final JobRequirementExtractionService extractionService;
@@ -30,8 +40,8 @@ public class JobRequirementController {
     }
 
     @PostMapping("/extract")
-    public JobRequirements extract(@RequestBody ExtractRequest request) {
-        return extractionService.extract(request == null ? null : request.jobAdvertisement());
+    public JobRequirements extract(@Valid @RequestBody ExtractRequest request) {
+        return extractionService.extract(request.jobAdvertisement());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -47,6 +57,13 @@ public class JobRequirementController {
     @ExceptionHandler(LlmUnavailableException.class)
     public ResponseEntity<Map<String, String>> handleUnavailable(LlmUnavailableException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(LlmResponseException.class)
+    public ResponseEntity<Map<String, String>> handleUnusableAnswer(LlmResponseException exception) {
+        log.warn("Requirement extraction: unusable AI answer: {}", exception.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(Map.of("error", "The AI answer was incomplete. Please try again."));
     }
 
     @ExceptionHandler(IllegalStateException.class)

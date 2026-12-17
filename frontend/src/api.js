@@ -1,6 +1,9 @@
 
 const API_BASE_URL = 'http://localhost:8080/api';
 
+/** Fired when the backend answers 401 outside the auth endpoints: the session has expired. */
+export const SESSION_EXPIRED_EVENT = 'careerai:session-expired';
+
 export async function refreshCsrfToken() {
   const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
     method: 'GET',
@@ -26,10 +29,18 @@ export async function apiFetch(url, options = {}) {
     headers.set('X-CSRF-TOKEN', token);
   }
 
-  return fetch(url, {
+  const response = await fetch(url, {
     ...options,
     method,
     headers,
     credentials: 'include',
   });
+
+  // /auth/me answers 401 when nobody is logged in yet, and /auth/login when
+  // the password is wrong: neither means an expired session.
+  if (response.status === 401 && !url.includes('/auth/')) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+
+  return response;
 }
