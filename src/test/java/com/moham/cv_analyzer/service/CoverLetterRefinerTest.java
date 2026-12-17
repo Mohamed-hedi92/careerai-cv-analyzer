@@ -128,7 +128,7 @@ class CoverLetterRefinerTest {
     void anyFailureSkipsTheStepInsteadOfFailingTheLetter() {
         LlmChatClient client = mock(LlmChatClient.class);
         when(client.complete(anyString(), anyString(), anyDouble(), anyInt(), anyBoolean()))
-                .thenThrow(new IllegalStateException("The AI provider returned an empty response."));
+                .thenThrow(new IllegalStateException("Der KI-Dienst hat eine leere Antwort geliefert."));
         CoverLetterRefiner refiner = refinerWithRecordedSleeps(client, new ArrayList<>());
 
         assertTrue(!refiner.findUnsupportedStatements(LETTER, "{}").completed());

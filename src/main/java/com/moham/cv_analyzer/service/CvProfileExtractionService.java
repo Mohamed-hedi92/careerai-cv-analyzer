@@ -149,7 +149,7 @@ public class CvProfileExtractionService {
 
     public CvProfileDraft extractProfile(String cvText) {
         if (cvText == null || cvText.isBlank()) {
-            throw new IllegalArgumentException("CV text must not be empty.");
+            throw new IllegalArgumentException("Der Lebenslauf enthält keinen Text.");
         }
 
         String truncatedCv = cvText.length() > MAX_CV_LENGTH ? cvText.substring(0, MAX_CV_LENGTH) : cvText;
@@ -166,11 +166,11 @@ public class CvProfileExtractionService {
         try {
             draft = jsonMapper.readValue(stripCodeFences(content), CvProfileDraft.class);
         } catch (Exception e) {
-            log.warn("Could not parse the extracted CV profile.");
-            throw new LlmResponseException("Could not parse the extracted CV profile.", e);
+            log.warn("Das erkannte CV-Profil konnte nicht gelesen werden.");
+            throw new LlmResponseException("Das erkannte CV-Profil konnte nicht gelesen werden.", e);
         }
         if (draft == null) {
-            throw new LlmResponseException("The AI returned no CV profile.");
+            throw new LlmResponseException("Die KI hat kein CV-Profil geliefert.");
         }
         return clean(draft);
     }

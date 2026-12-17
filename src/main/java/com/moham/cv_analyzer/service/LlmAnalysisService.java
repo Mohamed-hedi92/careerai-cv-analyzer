@@ -106,7 +106,7 @@ public class LlmAnalysisService {
 
         if (matched.isEmpty() && gaps.isEmpty()) {
             // Nothing to score: an answer without any requirement is not an analysis.
-            throw new LlmResponseException("The AI answer contained no requirements.");
+            throw new LlmResponseException("Die KI-Antwort enthielt keine Anforderungen.");
         }
 
         AnalysisResult result = new AnalysisResult(
@@ -160,10 +160,10 @@ public class LlmAnalysisService {
             parsed = jsonMapper.readValue(stripCodeFences(content), LlmAnalysis.class);
         } catch (Exception e) {
             log.warn("Could not parse the analysis answer of the AI.");
-            throw new LlmResponseException("The AI answer could not be read.", e);
+            throw new LlmResponseException("Die KI-Antwort konnte nicht gelesen werden.", e);
         }
         if (parsed == null) {
-            throw new LlmResponseException("The AI answer was empty.");
+            throw new LlmResponseException("Die KI-Antwort war leer.");
         }
         return parsed;
     }

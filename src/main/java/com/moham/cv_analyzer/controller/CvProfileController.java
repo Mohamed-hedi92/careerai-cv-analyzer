@@ -59,7 +59,7 @@ public class CvProfileController {
 
         if (cv == null || cv.isEmpty()) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("error", "Please upload a CV PDF file."));
+                    .body(Map.of("error", "Bitte lade deinen Lebenslauf als PDF hoch."));
         }
 
         try {
@@ -69,7 +69,7 @@ public class CvProfileController {
 
             if (cvText == null || cvText.isBlank()) {
                 return ResponseEntity.badRequest()
-                        .body(Map.of("error", "The PDF contains no readable text."));
+                        .body(Map.of("error", "Im PDF ist kein lesbarer Text. Falls es ein Scan ist, exportiere den Lebenslauf als Text-PDF."));
             }
 
             CvProfileDraft draft =
@@ -92,7 +92,7 @@ public class CvProfileController {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                     .body(Map.of(
                             "error",
-                            "AI service limit reached. Please try again later."
+                            "Das Limit des KI-Dienstes ist erreicht. Versuche es später noch einmal."
                     ));
 
         } catch (LlmUnavailableException e) {
@@ -103,7 +103,7 @@ public class CvProfileController {
         } catch (LlmResponseException e) {
             log.warn("CV extraction: unusable AI answer: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                    .body(Map.of("error", "The AI answer was incomplete. Please try again."));
+                    .body(Map.of("error", "Die KI-Antwort war unvollständig. Versuche es noch einmal."));
 
         } catch (InvalidPdfException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -114,7 +114,7 @@ public class CvProfileController {
             return ResponseEntity.badRequest()
                     .body(Map.of(
                             "error",
-                            "The uploaded PDF could not be processed."
+                            "Das PDF konnte nicht verarbeitet werden."
                     ));
 
         } catch (Exception e) {
@@ -140,10 +140,10 @@ public class CvProfileController {
             return ResponseEntity.ok(profiles);
 
         } catch (Exception e) {
-            log.error("Could not list CV profiles.", e);
+            log.error("Deine Profile konnten nicht geladen werden.", e);
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Could not list CV profiles."));
+                    .body(Map.of("error", "Deine Profile konnten nicht geladen werden."));
         }
     }
 
@@ -160,13 +160,13 @@ public class CvProfileController {
 
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", "CV profile not found."));
+                    .body(Map.of("error", "Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
 
         } catch (Exception e) {
-            log.error("Could not delete CV profile.", e);
+            log.error("Das Profil konnte nicht gelöscht werden.", e);
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Could not delete CV profile."));
+                    .body(Map.of("error", "Das Profil konnte nicht gelöscht werden."));
         }
     }
 
@@ -191,13 +191,13 @@ public class CvProfileController {
 
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", "CV profile not found."));
+                    .body(Map.of("error", "Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
 
         } catch (Exception e) {
-            log.error("Could not retrieve CV profile.", e);
+            log.error("Das Profil konnte nicht geladen werden.", e);
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Could not retrieve CV profile."));
+                    .body(Map.of("error", "Das Profil konnte nicht geladen werden."));
         }
     }
 
@@ -228,13 +228,13 @@ public class CvProfileController {
 
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", "CV profile not found."));
+                    .body(Map.of("error", "Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
 
         } catch (Exception e) {
-            log.error("Could not update CV profile.", e);
+            log.error("Das Profil konnte nicht gespeichert werden.", e);
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Could not update CV profile."));
+                    .body(Map.of("error", "Das Profil konnte nicht gespeichert werden."));
         }
     }
 
@@ -265,13 +265,13 @@ public class CvProfileController {
 
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", "CV profile not found."));
+                    .body(Map.of("error", "Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
 
         } catch (Exception e) {
-            log.error("Could not confirm CV profile.", e);
+            log.error("Das Profil konnte nicht bestätigt werden.", e);
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Could not confirm CV profile."));
+                    .body(Map.of("error", "Das Profil konnte nicht bestätigt werden."));
         }
     }
 }

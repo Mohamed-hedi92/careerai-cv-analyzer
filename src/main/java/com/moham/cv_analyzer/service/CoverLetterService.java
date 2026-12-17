@@ -243,19 +243,19 @@ public class CoverLetterService {
 
         if (jobAdvertisement == null || jobAdvertisement.isBlank()) {
             throw new IllegalArgumentException(
-                    "Job advertisement must not be empty."
+                    "Bitte füge die Stellenanzeige ein."
             );
         }
 
         if (jobAdvertisement.length() > MAX_JOB_AD_LENGTH) {
             throw new IllegalArgumentException(
-                    "Job advertisement exceeds the maximum length."
+                    "Die Stellenanzeige ist zu lang (max. 10.000 Zeichen)."
             );
         }
 
         if (!"de".equals(language) && !"en".equals(language)) {
             throw new IllegalArgumentException(
-                    "Language must be either 'de' or 'en'."
+                    "Die Sprache muss 'de' oder 'en' sein."
             );
         }
 
@@ -268,7 +268,7 @@ public class CoverLetterService {
         try {
             profileJson = jsonMapper.writeValueAsString(profile);
         } catch (Exception e) {
-            throw new IllegalStateException("Could not read the CV profile.", e);
+            throw new IllegalStateException("Das CV-Profil konnte nicht gelesen werden.", e);
         }
 
         String userMessage = buildUserMessage(language, profileJson, jobAdvertisement, keyRequirements);
@@ -450,7 +450,7 @@ public class CoverLetterService {
             return List.of();
         }
         if (requirements.size() > MAX_REQUIREMENTS) {
-            throw new IllegalArgumentException("Too many requirements.");
+            throw new IllegalArgumentException("Zu viele Anforderungen.");
         }
 
         List<JobRequirement> valid = new ArrayList<>();

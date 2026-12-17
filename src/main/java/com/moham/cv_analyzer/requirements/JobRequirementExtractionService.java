@@ -89,10 +89,10 @@ public class JobRequirementExtractionService {
 
     public JobRequirements extract(String jobAdvertisement) {
         if (jobAdvertisement == null || jobAdvertisement.isBlank()) {
-            throw new IllegalArgumentException("Job advertisement must not be empty.");
+            throw new IllegalArgumentException("Bitte füge die Stellenanzeige ein.");
         }
         if (jobAdvertisement.length() > MAX_JOB_AD_LENGTH) {
-            throw new IllegalArgumentException("Job advertisement exceeds the maximum length.");
+            throw new IllegalArgumentException("Die Stellenanzeige ist zu lang (max. 10.000 Zeichen).");
         }
 
         // A random tag name makes it hard for text inside the ad to fake the end of the data block.
@@ -106,7 +106,7 @@ public class JobRequirementExtractionService {
             parsed = jsonMapper.readValue(stripCodeFences(answer), LlmResult.class);
         } catch (Exception e) {
             log.warn("Requirement extraction returned unreadable JSON.");
-            throw new IllegalStateException("The AI returned an unreadable requirement list.", e);
+            throw new IllegalStateException("Die KI hat eine unlesbare Anforderungsliste geliefert.", e);
         }
 
         List<JobRequirement> candidates = parsed.requirements() == null

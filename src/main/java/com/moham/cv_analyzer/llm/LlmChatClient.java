@@ -130,12 +130,12 @@ public class LlmChatClient {
                     e.getResponseHeaders() == null ? null : e.getResponseHeaders().getFirst("retry-after"));
             log.info("AI provider limit reached; retry-after {} s.", retryAfter);
             throw new LlmAnalysisService.RateLimitException(
-                    "The AI service limit has been reached. Please try again later.", retryAfter);
+                    "Das Limit des KI-Dienstes ist erreicht. Versuche es später noch einmal.", retryAfter);
 
         } catch (HttpServerErrorException | ResourceAccessException e) {
             log.warn("AI provider not reachable or failing: {}", e.getMessage());
             throw new LlmUnavailableException(
-                    "The AI service is currently not reachable. Please try again later.", e);
+                    "Der KI-Dienst ist gerade nicht erreichbar. Versuche es später noch einmal.", e);
 
         } catch (HttpClientErrorException e) {
             // 401 (wrong key), 400 (request too large), ...: a configuration
@@ -163,7 +163,7 @@ public class LlmChatClient {
 
     private String extractContent(byte[] responseBytes) {
         if (responseBytes == null || responseBytes.length == 0) {
-            throw new LlmResponseException("The AI provider returned an empty response.");
+            throw new LlmResponseException("Der KI-Dienst hat eine leere Antwort geliefert.");
         }
 
         ChatResponse response;
@@ -173,7 +173,7 @@ public class LlmChatClient {
                     ChatResponse.class
             );
         } catch (Exception e) {
-            throw new LlmResponseException("The AI provider returned an unreadable response.", e);
+            throw new LlmResponseException("Der KI-Dienst hat eine unlesbare Antwort geliefert.", e);
         }
 
         if (response == null
@@ -183,7 +183,7 @@ public class LlmChatClient {
                 || response.choices().get(0).message() == null
                 || response.choices().get(0).message().content() == null
                 || response.choices().get(0).message().content().isBlank()) {
-            throw new LlmResponseException("The AI provider returned an empty response.");
+            throw new LlmResponseException("Der KI-Dienst hat eine leere Antwort geliefert.");
         }
 
         return response.choices().get(0).message().content().trim();
