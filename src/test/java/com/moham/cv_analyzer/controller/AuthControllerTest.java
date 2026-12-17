@@ -108,6 +108,6 @@ class AuthControllerTest {
     void unreadableBodyReturns400AsJson() throws Exception {
         mockMvc.perform(post("/api/auth/login").contentType("application/json").content("{kein json"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("The request body could not be read."));
+                .andExpect(jsonPath("$.error").value("Die Anfrage konnte nicht gelesen werden."));
     }
 }

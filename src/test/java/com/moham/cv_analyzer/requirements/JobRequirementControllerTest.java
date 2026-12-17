@@ -52,13 +52,13 @@ class JobRequirementControllerTest {
     @Test
     void invalidInputReturns400AsJson() throws Exception {
         when(extractionService.extract("Java-Entwickler, Deutsch mindestens C1-Level"))
-                .thenThrow(new IllegalArgumentException("Job advertisement must not be empty."));
+                .thenThrow(new IllegalArgumentException("Bitte füge die Stellenanzeige ein."));
 
         mockMvc.perform(post("/api/job-requirements/extract")
                         .contentType("application/json")
                         .content(BODY))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Job advertisement must not be empty."));
+                .andExpect(jsonPath("$.error").value("Bitte füge die Stellenanzeige ein."));
     }
 
     @Test
@@ -81,12 +81,12 @@ class JobRequirementControllerTest {
     @Test
     void unreadableAiAnswerReturns500WithoutInternalDetails() throws Exception {
         when(extractionService.extract("Java-Entwickler, Deutsch mindestens C1-Level"))
-                .thenThrow(new IllegalStateException("The AI returned an unreadable requirement list."));
+                .thenThrow(new IllegalStateException("Die KI hat eine unlesbare Anforderungsliste geliefert."));
 
         mockMvc.perform(post("/api/job-requirements/extract")
                         .contentType("application/json")
                         .content(BODY))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.error").value("The requirements could not be extracted. Please try again."));
+                .andExpect(jsonPath("$.error").value("Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal."));
     }
 }

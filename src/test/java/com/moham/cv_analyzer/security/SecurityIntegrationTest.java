@@ -52,7 +52,7 @@ class SecurityIntegrationTest {
         mockMvc.perform(get("/api/cv-profiles"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith("application/json"))
-                .andExpect(jsonPath("$.error").value("Authentication required."));
+                .andExpect(jsonPath("$.error").value("Bitte melde dich an."));
     }
 
     @Test
@@ -72,7 +72,7 @@ class SecurityIntegrationTest {
     void postWithoutCsrfTokenReturns403AsJson() throws Exception {
         mockMvc.perform(post("/api/auth/login").contentType("application/json").content("{}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error").value("Access denied."));
+                .andExpect(jsonPath("$.error").value("Zugriff verweigert."));
     }
 
     private static EmbeddedPostgres startPostgres() {

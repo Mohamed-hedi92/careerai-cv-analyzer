@@ -37,16 +37,16 @@ public class PdfExtractionService {
     public String extractText(InputStream inputStream) throws IOException {
         byte[] bytes = inputStream.readAllBytes();
         if (!hasPdfHeader(bytes)) {
-            throw new InvalidPdfException("The file is not a PDF.");
+            throw new InvalidPdfException("Die Datei ist kein PDF.");
         }
 
         PDDocument document;
         try {
             document = Loader.loadPDF(bytes, "", null, null, IOUtils.createTempFileOnlyStreamCache());
         } catch (InvalidPasswordException e) {
-            throw new InvalidPdfException("The PDF is password protected.", e);
+            throw new InvalidPdfException("Das PDF ist mit einem Passwort geschützt. Speichere es ohne Passwort und lade es erneut hoch.", e);
         } catch (IOException e) {
-            throw new InvalidPdfException("The PDF could not be read. It may be damaged.", e);
+            throw new InvalidPdfException("Das PDF konnte nicht gelesen werden. Vielleicht ist es beschädigt.", e);
         }
 
         try (document) {

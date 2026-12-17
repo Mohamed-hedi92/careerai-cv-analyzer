@@ -152,7 +152,7 @@ class CvProfileControllerTest {
         mockMvc.perform(get("/api/cv-profiles/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error")
-                        .value("CV profile not found."));
+                        .value("Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
     }
 
     @Test
@@ -219,7 +219,7 @@ class CvProfileControllerTest {
 
         mockMvc.perform(delete("/api/cv-profiles/99"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("CV profile not found."));
+                .andExpect(jsonPath("$.error").value("Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
     }
 
     private static final MockMultipartFile CV_PDF =
@@ -242,11 +242,11 @@ class CvProfileControllerTest {
     void extractShouldReturn502WhenTheAiAnswerIsUnusable() throws Exception {
         when(pdfExtractionService.extractText(any())).thenReturn("Lebenslauf");
         when(cvProfileExtractionService.extractProfile("Lebenslauf"))
-                .thenThrow(new LlmResponseException("Could not parse the extracted CV profile."));
+                .thenThrow(new LlmResponseException("Das erkannte CV-Profil konnte nicht gelesen werden."));
 
         mockMvc.perform(multipart("/api/cv-profiles/extract").file(CV_PDF))
                 .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.error").value("The AI answer was incomplete. Please try again."));
+                .andExpect(jsonPath("$.error").value("Die KI-Antwort war unvollständig. Versuche es noch einmal."));
 
         verifyNoInteractions(cvProfileService);
     }
@@ -254,11 +254,11 @@ class CvProfileControllerTest {
     @Test
     void extractShouldReturn400WithTheReasonForAnInvalidPdf() throws Exception {
         when(pdfExtractionService.extractText(any()))
-                .thenThrow(new InvalidPdfException("The file is not a PDF."));
+                .thenThrow(new InvalidPdfException("Die Datei ist kein PDF."));
 
         mockMvc.perform(multipart("/api/cv-profiles/extract").file(CV_PDF))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("The file is not a PDF."));
+                .andExpect(jsonPath("$.error").value("Die Datei ist kein PDF."));
 
         verifyNoInteractions(cvProfileExtractionService, cvProfileService);
     }

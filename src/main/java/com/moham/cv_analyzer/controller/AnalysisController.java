@@ -20,7 +20,7 @@ public class AnalysisController {
 
     private static final Logger log = LoggerFactory.getLogger(AnalysisController.class);
 
-    static final String INCOMPLETE_ANSWER = "The AI answer was incomplete. Please try again.";
+    static final String INCOMPLETE_ANSWER = "Die KI-Antwort war unvollständig. Versuche es noch einmal.";
 
     private final PdfExtractionService pdfService;
     private final LlmAnalysisService llmService;
@@ -33,15 +33,15 @@ public class AnalysisController {
     @PostMapping
     public ResponseEntity<?> analyze(@RequestParam("cv") MultipartFile cvFile,
                                      @RequestParam("jobAd") String jobAd) {
-        if (cvFile.isEmpty()) return badRequest("Please upload a CV file.");
-        if (!"application/pdf".equals(cvFile.getContentType())) return badRequest("Only PDF files are supported.");
-        if (jobAd == null || jobAd.isBlank()) return badRequest("Please paste a job advertisement.");
+        if (cvFile.isEmpty()) return badRequest("Bitte lade deinen Lebenslauf hoch.");
+        if (!"application/pdf".equals(cvFile.getContentType())) return badRequest("Bitte lade eine PDF-Datei hoch.");
+        if (jobAd == null || jobAd.isBlank()) return badRequest("Bitte füge die Stellenanzeige ein.");
 
         try {
             String cvText = pdfService.extractText(cvFile.getInputStream());
             if (cvText.isBlank()) {
                 return ResponseEntity.unprocessableEntity().body(
-                        Map.of("error", "CV could not be read – possibly a scanned PDF without text."));
+                        Map.of("error", "Im PDF ist kein lesbarer Text. Falls es ein Scan ist, exportiere den Lebenslauf als Text-PDF."));
             }
             AnalysisResult result = llmService.analyze(cvText, jobAd);
             return ResponseEntity.ok(result);
@@ -57,7 +57,7 @@ public class AnalysisController {
             return ResponseEntity.status(502).body(Map.of("error", INCOMPLETE_ANSWER));
         } catch (Exception e) {
             log.error("Analysis failed", e);
-            return ResponseEntity.internalServerError().body(Map.of("error", "Analysis failed. Please try again."));
+            return ResponseEntity.internalServerError().body(Map.of("error", "Die Analyse hat nicht geklappt. Versuche es noch einmal."));
         }
     }
 

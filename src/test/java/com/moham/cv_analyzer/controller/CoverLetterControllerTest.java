@@ -162,7 +162,7 @@ class CoverLetterControllerTest {
                 "fr",
                 null
         )).thenThrow(new IllegalArgumentException(
-                "Language must be either 'de' or 'en'."
+                "Die Sprache muss 'de' oder 'en' sein."
         ));
 
         String invalidLanguageRequest = """
@@ -177,7 +177,7 @@ class CoverLetterControllerTest {
                         .contentType("application/json")
                         .content(invalidLanguageRequest))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Language must be either 'de' or 'en'."));
+                .andExpect(jsonPath("$.error").value("Die Sprache muss 'de' oder 'en' sein."));
     }
 
     @Test
@@ -212,7 +212,7 @@ class CoverLetterControllerTest {
                 "de",
                 null
         )).thenThrow(new LlmUnavailableException(
-                "The AI service is currently not reachable. Please try again later.",
+                "Der KI-Dienst ist gerade nicht erreichbar. Versuche es später noch einmal.",
                 new RuntimeException("timeout")
         ));
 
@@ -275,19 +275,19 @@ class CoverLetterControllerTest {
                         .contentType("application/json")
                         .content(validRequest()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("CV profile not found."));
+                .andExpect(jsonPath("$.error").value("Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
     }
 
     @Test
     void generateShouldReturn502ForAnUnusableAiAnswer() throws Exception {
         when(coverLetterService.generate(1L, EMAIL, "Java Backend Developer", "de", null))
-                .thenThrow(new LlmResponseException("The AI provider returned an empty response."));
+                .thenThrow(new LlmResponseException("Der KI-Dienst hat eine leere Antwort geliefert."));
 
         mockMvc.perform(post("/api/cover-letters/generate")
                         .contentType("application/json")
                         .content(validRequest()))
                 .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.error").value("The AI answer was incomplete. Please try again."));
+                .andExpect(jsonPath("$.error").value("Die KI-Antwort war unvollständig. Versuche es noch einmal."));
     }
 
     @Test
@@ -296,7 +296,7 @@ class CoverLetterControllerTest {
                         .contentType("application/json")
                         .content("{\"jobAdvertisement\":\"Java\",\"language\":\"de\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Please choose a CV profile."));
+                .andExpect(jsonPath("$.error").value("Bitte wähle ein CV-Profil."));
 
         verifyNoInteractions(coverLetterService);
     }

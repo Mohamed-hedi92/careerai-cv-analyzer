@@ -43,7 +43,7 @@ public class CvProfileService {
 
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "Could not save the CV profile.", e
+                    "Das CV-Profil konnte nicht gespeichert werden.", e
             );
         }
     }
@@ -68,7 +68,7 @@ public class CvProfileService {
 
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "Could not read the stored CV profile.", e
+                    "Das gespeicherte CV-Profil konnte nicht gelesen werden.", e
             );
         }
     }
@@ -79,7 +79,7 @@ public class CvProfileService {
 
         if (profile.reviewStatus() != CvProfileDraft.ReviewStatus.CONFIRMED) {
             throw new CvProfileNotConfirmedException(
-                    "Please confirm your CV profile before generating a cover letter."
+                    "Bitte bestätige zuerst dein CV-Profil."
             );
         }
 
@@ -121,7 +121,7 @@ public class CvProfileService {
 
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "Could not update the CV profile.", e
+                    "Das CV-Profil konnte nicht aktualisiert werden.", e
             );
         }
     }
@@ -164,7 +164,7 @@ public class CvProfileService {
 
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "Could not confirm the CV profile.", e
+                    "Das CV-Profil konnte nicht bestätigt werden.", e
             );
         }
     }
@@ -234,7 +234,7 @@ public class CvProfileService {
     private AppUser findOwner(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new NoSuchElementException(
-                        "Authenticated user not found."
+                        "Angemeldeter Benutzer nicht gefunden."
                 ));
     }
 }

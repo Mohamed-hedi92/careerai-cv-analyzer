@@ -58,7 +58,7 @@ public class CoverLetterController {
     /** Missing profile or one of another user: same answer, nothing to learn from it. */
     @ExceptionHandler(NoSuchElementException.class)
     public ResponseEntity<Map<String, String>> handleNotFound(NoSuchElementException exception) {
-        return error(HttpStatus.NOT_FOUND, "CV profile not found.");
+        return error(HttpStatus.NOT_FOUND, "Dieses Profil gibt es nicht mehr. Lade die Liste neu.");
     }
 
     @ExceptionHandler(CvProfileNotConfirmedException.class)
@@ -78,7 +78,7 @@ public class CoverLetterController {
 
     @ExceptionHandler(LlmResponseException.class)
     public ResponseEntity<Map<String, String>> handleUnusableAnswer(LlmResponseException exception) {
-        return error(HttpStatus.BAD_GATEWAY, "The AI answer was incomplete. Please try again.");
+        return error(HttpStatus.BAD_GATEWAY, "Die KI-Antwort war unvollständig. Versuche es noch einmal.");
     }
 
     private static ResponseEntity<Map<String, String>> error(HttpStatus status, String message) {

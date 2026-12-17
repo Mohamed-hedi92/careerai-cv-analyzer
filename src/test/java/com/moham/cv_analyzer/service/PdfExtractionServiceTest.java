@@ -55,7 +55,7 @@ class PdfExtractionServiceTest {
     void rejectsAFileThatIsNotAPdfWhateverItsName() {
         InvalidPdfException e = assertThrows(InvalidPdfException.class,
                 () -> extract("PK\u0003\u0004 a zip renamed to cv.pdf".getBytes(StandardCharsets.ISO_8859_1)));
-        assertEquals("The file is not a PDF.", e.getMessage());
+        assertEquals("Die Datei ist kein PDF.", e.getMessage());
     }
 
     @Test

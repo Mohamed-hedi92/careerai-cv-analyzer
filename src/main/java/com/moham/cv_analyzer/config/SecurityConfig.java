@@ -73,10 +73,10 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) ->
                                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
-                                        "Authentication required."))
+                                        "Bitte melde dich an."))
                         .accessDeniedHandler((request, response, exception) ->
                                 writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                                        "Access denied."))
+                                        "Zugriff verweigert."))
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(

@@ -26,9 +26,9 @@ public class JobRequirementController {
     private static final Logger log = LoggerFactory.getLogger(JobRequirementController.class);
 
     public record ExtractRequest(
-            @NotBlank(message = "Job advertisement must not be empty.")
+            @NotBlank(message = "Bitte füge die Stellenanzeige ein.")
             @Size(max = JobRequirementExtractionService.MAX_JOB_AD_LENGTH,
-                    message = "Job advertisement exceeds the maximum length.")
+                    message = "Die Stellenanzeige ist zu lang (max. 10.000 Zeichen).")
             String jobAdvertisement
     ) {
     }
@@ -63,13 +63,13 @@ public class JobRequirementController {
     public ResponseEntity<Map<String, String>> handleUnusableAnswer(LlmResponseException exception) {
         log.warn("Requirement extraction: unusable AI answer: {}", exception.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                .body(Map.of("error", "The AI answer was incomplete. Please try again."));
+                .body(Map.of("error", "Die KI-Antwort war unvollständig. Versuche es noch einmal."));
     }
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, String>> handleFailure(IllegalStateException exception) {
         log.error("Requirement extraction failed.", exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Map.of("error", "The requirements could not be extracted. Please try again."));
+                .body(Map.of("error", "Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal."));
     }
 }
