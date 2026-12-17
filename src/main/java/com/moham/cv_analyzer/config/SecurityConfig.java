@@ -5,9 +5,11 @@ import com.moham.cv_analyzer.ratelimit.RateLimitFilter;
 import com.moham.cv_analyzer.ratelimit.TokenBucketRateLimiter;
 import com.moham.cv_analyzer.service.CustomUserDetailsService;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -50,7 +52,7 @@ public class SecurityConfig {
                         new RateLimitFilter(llmRateLimiter, authRateLimiter),
                         AuthorizationFilter.class
                 )
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(Customizer.withDefaults())
 
                 .csrf(csrf -> csrf
                         .ignoringRequestMatchers("/api/auth/csrf")
@@ -128,14 +130,19 @@ public class SecurityConfig {
         return new ChangeSessionIdAuthenticationStrategy();
     }
 
+    /**
+     * Only needed when the frontend runs on another origin than the API.
+     * With the Vite proxy (development) and nginx (Docker) the browser sees
+     * one origin and CORS does not apply.
+     */
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${app.cors.allowed-origins:http://localhost:5173}") List<String> allowedOrigins
+    ) {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOrigins(
-                List.of("http://localhost:5173")
-        );
+        configuration.setAllowedOrigins(allowedOrigins);
 
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")

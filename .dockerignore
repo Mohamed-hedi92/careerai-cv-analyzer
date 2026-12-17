@@ -1,0 +1,12 @@
+# Only pom.xml, the Maven wrapper and src/ are needed for the backend image.
+.git
+.github
+frontend
+target
+docs
+*.dump
+.env
+.env.*
+anschreiben-test.txt
+.idea
+.vscode

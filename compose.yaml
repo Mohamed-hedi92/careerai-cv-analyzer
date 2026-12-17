@@ -1,3 +1,10 @@
+# Whole app with one command:   docker compose up --build
+# Then open http://localhost:3000
+#
+# Only the database (for development with ./mvnw spring-boot:run and
+# npm run dev):                 docker compose up -d postgres
+#
+# Secrets come from a .env file next to this file (see .env.example).
 
 services:
   postgres:
@@ -7,9 +14,9 @@ services:
     environment:
       POSTGRES_DB: cv_analyzer
       POSTGRES_USER: cv_user
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     ports:
-          - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,6 +24,31 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  backend:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/cv_analyzer
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
+      # Behind nginx: take the client IP from X-Forwarded-For, so the
+      # login rate limit counts per user and not per proxy.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # true as soon as the app runs behind HTTPS.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    # No published port: the backend is reached only through the frontend.
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:3000:80"
 
 volumes:
   postgres_data:

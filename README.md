@@ -1,0 +1,72 @@
+# CareerAI – CV Analyzer
+
+A web app for job seekers. It compares a CV with a job advertisement, shows
+which requirements are met and which are missing, and writes a cover letter
+that uses only facts from the CV the user has confirmed.
+
+## What it does
+
+- **CV profile** – upload a PDF; the AI extracts a structured profile, which
+  the user reviews, edits and confirms.
+- **Match analysis** – met and missing requirements with evidence from the CV.
+  The score is calculated with fixed rules in Java, not by the AI.
+- **Requirement extractor** – lists the requirements of a job ad (required /
+  optional); every requirement must quote the ad word for word.
+- **Cover letter** (German / English) – from the confirmed profile only. Word
+  rules and an AI fact check find statements the profile does not support;
+  flagged sentences are corrected one by one, the rest is shown as hints.
+
+## Stack
+
+Java 17, Spring Boot 4, Spring Security (session login, CSRF), PostgreSQL 17,
+Flyway, PDFBox · React 19, Vite · LLM API (Groq, OpenAI-compatible) behind
+one client class (`LlmChatClient`) · JUnit 5, Mockito, Testcontainers,
+embedded PostgreSQL · Docker, nginx, GitHub Actions.
+
+## Run everything with Docker
+
+```bash
+cp .env.example .env      # then set DB_PASSWORD and LLM_API_KEY
+docker compose up --build
+```
+
+Open http://localhost:3000. nginx serves the frontend and forwards `/api` to
+the backend, so the browser talks to a single origin. The backend is not
+published on a port of its own.
+
+| Variable | Purpose |
+|---|---|
+| `DB_PASSWORD` | Password of the PostgreSQL user `cv_user` |
+| `LLM_API_KEY` | API key of the AI provider |
+| `SESSION_COOKIE_SECURE` | `true` as soon as the app runs behind HTTPS |
+
+`.env` is in `.gitignore`; secrets never go into the repository or the images.
+
+## Development
+
+```bash
+docker compose up -d postgres          # database only
+./mvnw spring-boot:run                 # backend on :8080 (needs DB_PASSWORD, LLM_API_KEY)
+cd frontend && npm install && npm run dev   # frontend on :5173, /api is proxied to :8080
+```
+
+## Health and tests
+
+- `GET /api/health` → `{"status":"ok"}` (no login needed)
+- `./mvnw verify` – backend tests, including Flyway migrations on PostgreSQL 17
+  (Docker needed for the Testcontainers part)
+
+## CI (GitHub Actions)
+
+| Workflow | Runs on | Checks |
+|---|---|---|
+| Backend CI | push to main, pull requests | `mvnw verify` |
+| Frontend CI | changes under `frontend/` | `npm ci`, lint, build |
+| Docker CI | push to main, pull requests | builds both images, `docker compose up`, health check through nginx, 401 without login |
+
+A failing workflow blocks the merge. Secrets for CI are dummy values; the AI is
+not called.
+
+## More
+
+- [Database migrations](docs/database-migrations.md)

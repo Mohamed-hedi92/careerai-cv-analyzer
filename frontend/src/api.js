@@ -1,5 +1,8 @@
 
-const API_BASE_URL = 'http://localhost:8080/api';
+// Same origin as the page: in development Vite forwards /api to the backend
+// (vite.config.js), in Docker nginx does (nginx.conf). VITE_API_BASE_URL
+// overrides it, e.g. for a backend on another host.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 /** Fired when the backend answers 401 outside the auth endpoints: the session has expired. */
 export const SESSION_EXPIRED_EVENT = 'careerai:session-expired';
