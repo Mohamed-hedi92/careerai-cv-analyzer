@@ -49,10 +49,10 @@ class CvAnalyzerApplicationTests {
 				SELECT COUNT(*)
 				FROM flyway_schema_history
 				WHERE success = TRUE
-				AND version IN ('1', '2', '3')
+				AND version IN ('1', '2', '3', '4')
 				""",
 				Integer.class);
-		assertEquals(3, applied);
+		assertEquals(4, applied);
 	}
 
 	@Test

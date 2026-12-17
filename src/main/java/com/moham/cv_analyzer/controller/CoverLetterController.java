@@ -14,6 +14,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.validation.Valid;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -30,13 +32,9 @@ public class CoverLetterController {
 
     @PostMapping("/generate")
     public ResponseEntity<CoverLetterResponse> generate(
-            @RequestBody CoverLetterRequest request,
+            @Valid @RequestBody CoverLetterRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        if (request.cvProfileId() == null) {
-            throw new IllegalArgumentException("Please choose a CV profile.");
-        }
-
         CoverLetterService.CoverLetterResult result = coverLetterService.generate(
                 request.cvProfileId(),
                 userDetails.getUsername(),

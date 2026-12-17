@@ -3,6 +3,7 @@ package com.moham.cv_analyzer.service;
 
 import com.moham.cv_analyzer.model.AppUser;
 import com.moham.cv_analyzer.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,15 +58,19 @@ public class UserService {
         }
 
         if (userRepository.existsByEmail(normalizedEmail)) {
-            throw new IllegalArgumentException(
-                    "Diese E-Mail-Adresse ist bereits registriert."
-            );
+            throw new EmailAlreadyRegisteredException();
         }
 
         String passwordHash = passwordEncoder.encode(password);
 
         AppUser user = new AppUser(normalizedEmail, passwordHash);
 
-        return userRepository.save(user);
+        try {
+            return userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            // Two registrations with the same address at the same moment: the
+            // unique constraint stops the second one. Same answer as above.
+            throw new EmailAlreadyRegisteredException();
+        }
     }
 }
