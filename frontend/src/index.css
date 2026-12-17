@@ -7,6 +7,9 @@
 
 /* Project tokens on top of the theme: surfaces and states the screens need. */
 :root {
+  /* Background B (neutral): almost white, slightly cool, instead of Dose cream. */
+  --color-paper: oklch(97.5% 0.003 170);
+  --light: oklch(99.7% 0.002 170);
   --color-surface: var(--light);
   --color-well: var(--color-paper-2);
   --color-well-neutral: color-mix(in oklab, var(--color-paper) 70%, var(--color-rule));

@@ -97,7 +97,7 @@ export function validatePersonalInfo(personalInfo = {}) {
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   if (email && !emailPattern.test(email)) {
-    errors.email = 'Ungültige E-Mail-Adresse. Beispiel: name@gmail.com';
+    errors.email = 'Ungültige E-Mail-Adresse. Beispiel: name@example.com';
   }
 
   // Erlaubt internationale Schreibweisen mit +, Leerzeichen, Klammern und Bindestrichen.
@@ -111,7 +111,7 @@ export function validatePersonalInfo(personalInfo = {}) {
       phoneDigits.length > 15)
   ) {
     errors.phone =
-      'Ungültige Telefonnummer. Beispiel: +49 151 12345678 – oder Feld leeren.';
+      'Ungültige Telefonnummer. Beispiel: +49 151 12345678. Oder lass das Feld leer.';
   }
 
   return errors;

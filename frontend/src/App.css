@@ -94,12 +94,12 @@
   background: color-mix(in oklab, var(--color-paper-3) 70%, var(--color-rule));
 }
 
-/* The current page: the accent marks the selection, nothing else. */
+/* The current page: a lifted white tab, no side stripe. */
 .nav-item.active {
   background: var(--color-surface);
   color: var(--color-ink);
   font-weight: 500;
-  box-shadow: inset 3px 0 0 var(--color-accent), 0 1px 2px color-mix(in oklab, var(--color-ink) 8%, transparent);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--color-ink) 8%, transparent);
 }
 
 .nav-item.disabled {
@@ -405,7 +405,9 @@
   color: var(--color-ink);
 }
 
-.info-section p {
+.info-section p,
+.info-steps {
+  max-width: 54ch;
   margin: 0;
   color: var(--color-ink-2);
   font-size: var(--text-sm);
@@ -815,11 +817,10 @@
   border-top: 0;
 }
 
-/* The open profile: a mint well and the green marker. */
+/* The open profile: a mint well. */
 .profile-list-item.open {
   border-radius: var(--radius-input);
   background: var(--color-well);
-  box-shadow: inset 3px 0 0 var(--color-accent);
 }
 
 .profile-list-main {
@@ -1164,4 +1165,17 @@
   .info-section > div {
     min-width: 0;
   }
+}
+
+/* Steps on the dashboard: a short numbered list. */
+.info-steps {
+  padding-left: var(--space-md);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+/* Profile view: each heading belongs to the block below it. */
+.results .card > h3:not(:first-child) {
+  margin-top: var(--space-xl);
 }

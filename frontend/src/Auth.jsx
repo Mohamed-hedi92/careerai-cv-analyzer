@@ -67,7 +67,7 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
         setPassword('');
       }
     } catch (err) {
-      setError(err.message || 'Verbindung zum Server fehlgeschlagen.');
+      setError(err.message || 'Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuche es noch einmal.');
     } finally {
       setLoading(false);
     }
@@ -139,7 +139,7 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
             disabled={loading}
           >
             {loading
-              ? 'Bitte warten ...'
+              ? (isLogin ? 'Anmeldung läuft …' : 'Konto wird erstellt …')
               : isLogin
                 ? 'Anmelden'
                 : 'Konto erstellen'}
