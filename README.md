@@ -39,6 +39,7 @@ published on a port of its own.
 | `DB_PASSWORD` | Password of the PostgreSQL user `cv_user` |
 | `LLM_API_KEY` | API key of the AI provider |
 | `SESSION_COOKIE_SECURE` | `true` as soon as the app runs behind HTTPS |
+| `APP_ORIGIN` | Address users open, default `http://localhost:3000` |
 
 `.env` is in `.gitignore`; secrets never go into the repository or the images.
 
@@ -62,7 +63,7 @@ cd frontend && npm install && npm run dev   # frontend on :5173, /api is proxied
 |---|---|---|
 | Backend CI | push to main, pull requests | `mvnw verify` |
 | Frontend CI | changes under `frontend/` | `npm ci`, lint, build |
-| Docker CI | push to main, pull requests | builds both images, `docker compose up`, health check through nginx, 401 without login |
+| Docker CI | push to main, pull requests | builds both images, `docker compose up`, health check through nginx, 401 without login, registration with CSRF token and Origin header like a browser |
 
 A failing workflow blocks the merge. Secrets for CI are dummy values; the AI is
 not called.

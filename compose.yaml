@@ -40,6 +40,9 @@ services:
       SERVER_FORWARD_HEADERS_STRATEGY: native
       # true as soon as the app runs behind HTTPS.
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # The address users open in the browser. Requests from this origin are
+      # accepted by the CORS check.
+      CORS_ALLOWED_ORIGINS: ${APP_ORIGIN:-http://localhost:3000}
     # No published port: the backend is reached only through the frontend.
 
   frontend:
