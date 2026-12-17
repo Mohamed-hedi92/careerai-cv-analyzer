@@ -16,7 +16,6 @@ const REQUIREMENTS_API_URL = `${API_BASE_URL}/job-requirements`;
 const modules = [
   {
     id: 'analyzer',
-    icon: '⌕',
     title: 'CV Analyzer',
     description: 'Lebenslauf mit Stellenanzeigen vergleichen.',
     status: 'Verfügbar',
@@ -24,7 +23,6 @@ const modules = [
   },
   {
     id: 'extractor',
-    icon: '⚙',
     title: 'Job Requirement Extractor',
     description: 'Pflicht- und optionale Anforderungen aus Stellenanzeigen erkennen.',
     status: 'Verfügbar',
@@ -32,7 +30,6 @@ const modules = [
   },
   {
     id: 'cover-letter',
-    icon: '✉',
     title: 'Cover Letter Generator',
     description: 'Individuelle Anschreiben aus deinem bestätigten Profil erstellen.',
     status: 'Verfügbar',
@@ -40,7 +37,6 @@ const modules = [
   },
   {
     id: 'interview',
-    icon: '◤',
     title: 'Interview Coach',
     description: 'Vorstellungsgespräche gezielt vorbereiten.',
     status: 'Geplant',
@@ -799,7 +795,7 @@ export default function App() {
         </div>
 
         <div className="sidebar-section">
-          <p className="sidebar-label">HAUPTMENÜ</p>
+          <p className="sidebar-label">Hauptmenü</p>
 
           <button
             className={`nav-item ${
@@ -807,7 +803,6 @@ export default function App() {
             }`}
             onClick={() => setActivePage('dashboard')}
           >
-            <span className="nav-icon">▦</span>
             Dashboard
           </button>
 
@@ -817,7 +812,6 @@ export default function App() {
             }`}
             onClick={openAnalyzer}
           >
-            <span className="nav-icon">⌕</span>
             CV Analyzer
           </button>
 
@@ -827,7 +821,6 @@ export default function App() {
             }`}
             onClick={() => setActivePage('profile')}
           >
-            <span className="nav-icon">◤</span>
             Mein CV-Profil
           </button>
 
@@ -837,7 +830,6 @@ export default function App() {
             }`}
             onClick={() => setActivePage('extractor')}
           >
-            <span className="nav-icon">⚙</span>
             Anforderungen
           </button>
 
@@ -847,17 +839,15 @@ export default function App() {
             }`}
             onClick={() => setActivePage('cover-letter')}
           >
-            <span className="nav-icon">✉</span>
             Anschreiben
           </button>
         </div>
 
         <div className="sidebar-section">
-          <p className="sidebar-label">WEITERE MODULE</p>
+          <p className="sidebar-label">Weitere Module</p>
 
           {modules.filter((module) => !module.available).map((module) => (
             <div className="nav-item disabled" key={module.id}>
-              <span className="nav-icon">{module.icon}</span>
               {module.title}
               <span className="nav-soon">Bald</span>
             </div>
@@ -895,7 +885,6 @@ export default function App() {
 
           <div className="topbar-right">
             <span className="topbar-status">
-              <span className="status-dot"></span>
               System bereit
             </span>
 
@@ -923,9 +912,6 @@ export default function App() {
               <section className="welcome-section">
 
                 <div>
-                  <p className="eyebrow">
-                    DEIN KI-KARRIEREASSISTENT
-                  </p>
 
                   <h1>Willkommen bei CareerAI</h1>
 
@@ -939,7 +925,7 @@ export default function App() {
                   className="primary-button"
                   onClick={openAnalyzer}
                 >
-                  Analyse starten <span>→</span>
+                  Analyse starten
                 </button>
 
               </section>
@@ -965,10 +951,6 @@ export default function App() {
 
                       <div className="module-card-top">
 
-                        <div className="module-icon">
-                          {module.icon}
-                        </div>
-
                         <span
                           className={`module-status ${
                             module.available
@@ -991,7 +973,7 @@ export default function App() {
                         onClick={() => setActivePage(module.id)}
                       >
                         {module.available
-                          ? 'Modul öffnen →'
+                          ? 'Modul öffnen'
                           : 'In Entwicklung'}
                       </button>
 
@@ -1026,7 +1008,6 @@ export default function App() {
               <section className="welcome-section">
 
                 <div>
-                  <p className="eyebrow">MODUL 01</p>
 
                   <h1>CV Analyzer</h1>
 
@@ -1082,7 +1063,7 @@ export default function App() {
                 >
                   {loading
                     ? 'Analyse läuft ...'
-                    : 'CV jetzt analysieren →'}
+                    : 'CV jetzt analysieren'}
                 </button>
 
               </form>
@@ -1121,7 +1102,7 @@ export default function App() {
                         <li key={i}>
                           <strong>{s.skill}</strong>
                           <span className="evidence">
-                            {' — '}{s.evidence}
+                            {': '}{s.evidence}
                           </span>
                         </li>
                       ))}
@@ -1140,7 +1121,7 @@ export default function App() {
                         <li key={i}>
                           <strong>{g.requirement}</strong>
                           <span className="evidence">
-                            {' — '}{g.reason}
+                            {': '}{g.reason}
                           </span>
                         </li>
                       ))}
@@ -1155,7 +1136,7 @@ export default function App() {
                         <li key={i}>
                           <strong>{s.title}</strong>
                           <span className="evidence">
-                            {' — '}{s.detail}
+                            {': '}{s.detail}
                           </span>
                         </li>
                       ))}
@@ -1173,9 +1154,6 @@ export default function App() {
               <section className="welcome-section">
 
                 <div>
-                  <p className="eyebrow">
-                    DEIN PERSÖNLICHES PROFIL
-                  </p>
 
                   <h1>Mein CV-Profil</h1>
 
@@ -1212,7 +1190,7 @@ export default function App() {
                             <strong>{item.fullName || 'Ohne Namen'}</strong>
 
                             <span className="profile-list-meta">
-                              {formatDateTime(item.createdAt)} · Profil #{item.id}
+                              {formatDateTime(item.createdAt)}, Profil #{item.id}
                             </span>
                           </div>
 
@@ -1322,7 +1300,7 @@ export default function App() {
                 >
                   {profileLoading
                     ? 'Lebenslauf wird analysiert ...'
-                    : 'CV-Profil extrahieren →'}
+                    : 'CV-Profil extrahieren'}
                 </button>
 
               </form>
@@ -1518,7 +1496,7 @@ export default function App() {
                           (cert, index) => (
                             <li key={index}>
                               <strong>{cert.name}</strong>
-                              {' — '}
+                              {': '}
                               {cert.issuer}
                             </li>
                           )
@@ -1560,7 +1538,7 @@ export default function App() {
                         {profileData.languages.map(
                           (language, index) => (
                             <li key={index}>
-                              {language.name} — {language.proficiency}
+                              {language.name}: {language.proficiency}
                             </li>
                           )
                         )}
@@ -1591,7 +1569,7 @@ export default function App() {
                           className="primary-button confirm-action"
                           onClick={() => setActivePage('cover-letter')}
                         >
-                          Anschreiben erstellen <span>→</span>
+                          Anschreiben erstellen
                         </button>
                       </div>
                     </div>
@@ -1640,7 +1618,6 @@ export default function App() {
             <>
               <section className="welcome-section">
                 <div>
-                  <p className="eyebrow">MODUL 02</p>
 
                   <h1>Anforderungen</h1>
 
@@ -1681,7 +1658,7 @@ export default function App() {
                 >
                   {reqLoading
                     ? 'Anforderungen werden erkannt ...'
-                    : 'Anforderungen erkennen →'}
+                    : 'Anforderungen erkennen'}
                 </button>
               </form>
 
@@ -1695,7 +1672,7 @@ export default function App() {
                         {reqResult.jobTitle || 'Erkannte Anforderungen'}
                         {reqResult.company && (
                           <span className="requirement-company">
-                            {' '}· {reqResult.company}
+                            {', '}{reqResult.company}
                           </span>
                         )}
                       </h2>
@@ -1706,7 +1683,7 @@ export default function App() {
                           className="module-link"
                           onClick={applyRequirementsToCoverLetter}
                         >
-                          Anschreiben erstellen →
+                          Anschreiben erstellen
                         </button>
                       )}
                     </div>
@@ -1732,7 +1709,7 @@ export default function App() {
                           className="text-button"
                           onClick={() => setActivePage('profile')}
                         >
-                          Zum CV-Profil →
+                          Zum CV-Profil
                         </button>
                       </p>
                     )}
@@ -1747,7 +1724,6 @@ export default function App() {
             <>
               <section className="welcome-section">
                 <div>
-                  <p className="eyebrow">MODUL 03</p>
 
                   <h1>Anschreiben</h1>
 
@@ -1775,7 +1751,7 @@ export default function App() {
                       className="module-link"
                       onClick={() => setActivePage('profile')}
                     >
-                      Zu meinem CV-Profil →
+                      Zu meinem CV-Profil
                     </button>
                   </div>
                 </div>
@@ -1798,7 +1774,7 @@ export default function App() {
                       className="module-link"
                       onClick={() => setActivePage('profile')}
                     >
-                      Profil prüfen und bestätigen →
+                      Profil prüfen und bestätigen
                     </button>
                   </div>
                 </div>
@@ -1901,7 +1877,7 @@ export default function App() {
                   >
                     {coverLoading
                       ? 'Anschreiben wird erstellt ...'
-                      : 'Anschreiben erstellen →'}
+                      : 'Anschreiben erstellen'}
                   </button>
 
                   {coverLoading && (

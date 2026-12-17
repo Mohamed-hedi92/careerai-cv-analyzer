@@ -1,30 +1,33 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Dose (deal 1/3) · redesign: restyle · see index.css for the full stamp */
+
 .auth-page {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: #f5f7fb;
+  padding: var(--space-lg);
 }
 
+/* The sign-in card: white paper lifted off the warm page. */
 .auth-card {
   width: 100%;
-  max-width: 430px;
-  padding: 40px;
-  background: #ffffff;
-  border: 1px solid #e8ebf1;
-  border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(20, 35, 60, 0.08);
+  max-width: 432px;
+  padding: var(--space-xl);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lift);
 }
 
 .auth-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 36px;
-  font-size: 21px;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-xl);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
   font-weight: 700;
-  color: #17233b;
+  letter-spacing: var(--tracking-display);
 }
 
 .auth-brand-icon {
@@ -33,26 +36,28 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  background: #3157d5;
-  color: white;
+  border-radius: var(--radius-input);
+  background: linear-gradient(var(--color-accent), var(--color-accent-deep));
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--glint) 45%, transparent);
+  color: var(--color-accent-ink);
+  letter-spacing: 0;
 }
 
 .auth-heading {
-  margin-bottom: 28px;
+  margin-bottom: var(--space-lg);
 }
 
 .auth-heading h1 {
-  margin: 0 0 9px;
-  color: #17233b;
-  font-size: 25px;
+  margin: 0 0 var(--space-xs);
+  color: var(--color-ink);
+  font-size: var(--text-2xl);
 }
 
 .auth-heading p {
   margin: 0;
-  color: #68748a;
-  font-size: 14px;
-  line-height: 1.6;
+  color: var(--color-ink-2);
+  font-size: var(--text-md);
+  line-height: 1.55;
 }
 
 .auth-card form {
@@ -61,80 +66,114 @@
 }
 
 .auth-card label {
-  margin-bottom: 8px;
-  color: #34415a;
-  font-size: 14px;
-  font-weight: 600;
+  margin-bottom: var(--space-xs);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .auth-card input {
   width: 100%;
-  box-sizing: border-box;
-  margin-bottom: 20px;
-  padding: 13px 14px;
-  border: 1px solid #dce1ea;
-  border-radius: 8px;
-  outline: none;
-  font-size: 14px;
+  min-height: var(--control-h);
+  margin-bottom: var(--space-md);
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-md);
 }
 
-.auth-card input:focus {
-  border-color: #3157d5;
-  box-shadow: 0 0 0 3px rgba(49, 87, 213, 0.1);
+.auth-card input:hover {
+  border-color: var(--color-ink-2);
 }
 
+/* Focus: an inset ring; the border keeps its width. */
+.auth-card input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* The one primary action: green moulded plastic. */
 .auth-submit {
   width: 100%;
-  margin-top: 8px;
-  padding: 14px;
-  border: none;
-  border-radius: 8px;
-  background: #3157d5;
-  color: white;
-  font-size: 15px;
-  font-weight: 600;
+  min-height: var(--control-h);
+  margin-top: var(--space-xs);
+  padding: 0 var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-input);
+  background: linear-gradient(var(--color-accent), var(--color-accent-deep));
+  color: var(--color-accent-ink);
+  font-size: var(--text-md);
+  font-weight: 500;
   cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--glint) 35%, transparent),
+    0 0 0 1px var(--color-accent-deep),
+    0 3px 0 var(--color-accent-deep);
+  transition: transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
 }
 
 .auth-submit:hover:not(:disabled) {
-  background: #2648ba;
+  background: linear-gradient(var(--color-accent-deep), var(--color-accent-deep));
+}
+
+.auth-submit:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--glint) 20%, transparent),
+    0 0 0 1px var(--color-accent-deep);
 }
 
 .auth-submit:disabled {
-  opacity: 0.65;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 .auth-message {
-  margin-bottom: 20px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  font-size: 14px;
+  margin-bottom: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-input);
+  font-size: var(--text-md);
   line-height: 1.5;
 }
 
 .auth-error {
-  background: #fff0f0;
-  color: #b42318;
+  background: var(--color-error-soft);
+  color: var(--color-error);
 }
 
+/* Success and notices (e.g. "Deine Sitzung ist abgelaufen"): mint. */
 .auth-success {
-  background: #ecfdf3;
-  color: #067647;
+  background: color-mix(in oklab, var(--color-accent-soft) 55%, var(--color-surface));
+  color: var(--color-accent-deep);
 }
 
 .auth-switch {
-  margin-top: 25px;
+  margin-top: var(--space-lg);
+  color: var(--color-ink-2);
+  font-size: var(--text-md);
   text-align: center;
-  color: #68748a;
-  font-size: 14px;
 }
 
 .auth-switch button {
+  min-height: var(--control-h);
   padding: 0;
-  border: none;
+  border: 0;
   background: none;
-  color: #3157d5;
-  font-weight: 600;
+  color: var(--color-accent-deep);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
   cursor: pointer;
+  transition: text-decoration-color var(--dur-short) var(--ease-out);
+}
+
+.auth-switch button:hover {
+  text-decoration-color: currentColor;
+}
+
+.auth-switch button:active {
+  color: var(--color-ink);
 }
