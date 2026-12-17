@@ -28,6 +28,7 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import com.moham.cv_analyzer.llm.LlmResponseException;
+import com.moham.cv_analyzer.service.InvalidPdfException;
 import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -248,5 +249,17 @@ class CvProfileControllerTest {
                 .andExpect(jsonPath("$.error").value("The AI answer was incomplete. Please try again."));
 
         verifyNoInteractions(cvProfileService);
+    }
+
+    @Test
+    void extractShouldReturn400WithTheReasonForAnInvalidPdf() throws Exception {
+        when(pdfExtractionService.extractText(any()))
+                .thenThrow(new InvalidPdfException("The file is not a PDF."));
+
+        mockMvc.perform(multipart("/api/cv-profiles/extract").file(CV_PDF))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("The file is not a PDF."));
+
+        verifyNoInteractions(cvProfileExtractionService, cvProfileService);
     }
 }

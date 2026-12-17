@@ -1,7 +1,9 @@
 
 package com.moham.cv_analyzer.controller;
 
+import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.llm.LlmUnavailableException;
+import java.util.NoSuchElementException;
 import com.moham.cv_analyzer.requirements.JobRequirement;
 import com.moham.cv_analyzer.service.CoverLetterService;
 import com.moham.cv_analyzer.service.CvProfileNotConfirmedException;
@@ -146,9 +148,7 @@ class CoverLetterControllerTest {
                         .contentType("application/json")
                         .content(validRequest()))
                 .andExpect(status().isConflict())
-                .andExpect(content().string(
-                        "Please confirm your CV profile first."
-                ));
+                .andExpect(jsonPath("$.error").value("Please confirm your CV profile first."));
     }
 
     @Test
@@ -177,9 +177,7 @@ class CoverLetterControllerTest {
                         .contentType("application/json")
                         .content(invalidLanguageRequest))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(
-                        "Language must be either 'de' or 'en'."
-                ));
+                .andExpect(jsonPath("$.error").value("Language must be either 'de' or 'en'."));
     }
 
     @Test
@@ -200,9 +198,7 @@ class CoverLetterControllerTest {
                         .contentType("application/json")
                         .content(validRequest()))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(content().string(
-                        "AI service limit reached."
-                ));
+                .andExpect(jsonPath("$.error").value("AI service limit reached."));
     }
 
     @Test
@@ -268,5 +264,40 @@ class CoverLetterControllerTest {
                         "mindestens C1-Level"
                 )))
         );
+    }
+
+    @Test
+    void generateShouldReturn404ForAMissingOrForeignProfile() throws Exception {
+        when(coverLetterService.generate(1L, EMAIL, "Java Backend Developer", "de", null))
+                .thenThrow(new NoSuchElementException("CV profile not found: 1"));
+
+        mockMvc.perform(post("/api/cover-letters/generate")
+                        .contentType("application/json")
+                        .content(validRequest()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("CV profile not found."));
+    }
+
+    @Test
+    void generateShouldReturn502ForAnUnusableAiAnswer() throws Exception {
+        when(coverLetterService.generate(1L, EMAIL, "Java Backend Developer", "de", null))
+                .thenThrow(new LlmResponseException("The AI provider returned an empty response."));
+
+        mockMvc.perform(post("/api/cover-letters/generate")
+                        .contentType("application/json")
+                        .content(validRequest()))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("The AI answer was incomplete. Please try again."));
+    }
+
+    @Test
+    void generateShouldReturn400WithoutProfileId() throws Exception {
+        mockMvc.perform(post("/api/cover-letters/generate")
+                        .contentType("application/json")
+                        .content("{\"jobAdvertisement\":\"Java\",\"language\":\"de\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Please choose a CV profile."));
+
+        verifyNoInteractions(coverLetterService);
     }
 }
