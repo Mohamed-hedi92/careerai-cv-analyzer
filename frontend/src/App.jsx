@@ -2,16 +2,16 @@
 import { useEffect, useState } from 'react';
 import './App.css';
 import Auth from './Auth';
-import { apiFetch, SESSION_EXPIRED_EVENT } from './api';
+import { API_BASE_URL, apiFetch, SESSION_EXPIRED_EVENT } from './api';
 import ProfileEditor from './ProfileEditor';
 import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
 
-const API_URL = 'http://localhost:8080/api/analysis';
-const PROFILE_API_URL = 'http://localhost:8080/api/cv-profiles';
-const AUTH_API_URL = 'http://localhost:8080/api/auth';
-const COVER_LETTER_API_URL = 'http://localhost:8080/api/cover-letters';
-const REQUIREMENTS_API_URL = 'http://localhost:8080/api/job-requirements';
+const API_URL = `${API_BASE_URL}/analysis`;
+const PROFILE_API_URL = `${API_BASE_URL}/cv-profiles`;
+const AUTH_API_URL = `${API_BASE_URL}/auth`;
+const COVER_LETTER_API_URL = `${API_BASE_URL}/cover-letters`;
+const REQUIREMENTS_API_URL = `${API_BASE_URL}/job-requirements`;
 
 const modules = [
   {

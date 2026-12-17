@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { apiFetch } from './api';
+import { API_BASE_URL, apiFetch } from './api';
 import './Auth.css';
 
-const AUTH_API_URL = 'http://localhost:8080/api/auth';
+const AUTH_API_URL = `${API_BASE_URL}/auth`;
 
 export default function Auth({ onAuthSuccess, notice = '' }) {
   const [mode, setMode] = useState('login');
