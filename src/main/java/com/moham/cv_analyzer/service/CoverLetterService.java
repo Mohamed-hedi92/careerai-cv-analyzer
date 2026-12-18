@@ -316,6 +316,8 @@ public class CoverLetterService {
                 profileJson,
                 jobAdvertisement
         ));
+        CoverLetterReview.findRepeatedPhrases(letter).forEach(
+                phrase -> warnings.add(CoverLetterReview.repeatedPhraseWarning(phrase)));
         for (CoverLetterReview.Issue issue : unsupported) {
             if (occursIn(issue.text(), letter) && !overlapsExistingWarning(issue.text(), warnings)) {
                 warnings.add(issue.warning());
