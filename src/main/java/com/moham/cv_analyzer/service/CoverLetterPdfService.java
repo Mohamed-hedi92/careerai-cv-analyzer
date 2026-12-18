@@ -186,9 +186,15 @@ public class CoverLetterPdfService {
         return parts.isEmpty() ? null : String.join(" | ", parts);
     }
 
+    /** Longest value of one header field; the profile JSON itself has no field limits. */
+    static final int MAX_HEADER_FIELD_LENGTH = 200;
+
     private static void addIfPresent(List<String> parts, String value, String label) {
         String trimmed = blankToNull(value);
         if (trimmed != null) {
+            if (trimmed.length() > MAX_HEADER_FIELD_LENGTH) {
+                trimmed = trimmed.substring(0, MAX_HEADER_FIELD_LENGTH) + "…";
+            }
             parts.add(label + trimmed);
         }
     }
@@ -346,20 +352,41 @@ public class CoverLetterPdfService {
                     current.setLength(0);
                 }
                 // A single word longer than the line (a long URL): break it.
-                while (textWidth(word, font, size) > width) {
-                    int cut = word.length() - 1;
-                    while (cut > 1 && textWidth(word.substring(0, cut), font, size) > width) {
-                        cut--;
-                    }
-                    lines.add(word.substring(0, cut));
-                    word = word.substring(cut);
-                }
-                current.append(word);
+                // One pass over its characters, summing their widths, so a
+                // 12,000-character word costs linear time, not cubic.
+                List<String> pieces = breakLongWord(word, font, size);
+                lines.addAll(pieces.subList(0, pieces.size() - 1));
+                current.append(pieces.get(pieces.size() - 1));
             }
             if (!current.isEmpty()) {
                 lines.add(current.toString());
             }
             return lines;
+        }
+
+        /**
+         * Splits a word into pieces that each fit the line width. The last
+         * piece may be shorter and continues the line.
+         */
+        private List<String> breakLongWord(String word, PDFont font, float size) throws IOException {
+            List<String> pieces = new ArrayList<>();
+            int start = 0;
+            float lineWidth = 0;
+            int i = 0;
+            while (i < word.length()) {
+                int codePoint = word.codePointAt(i);
+                int next = i + Character.charCount(codePoint);
+                float charWidth = textWidth(word.substring(i, next), font, size);
+                if (lineWidth + charWidth > width && i > start) {
+                    pieces.add(word.substring(start, i));
+                    start = i;
+                    lineWidth = 0;
+                }
+                lineWidth += charWidth;
+                i = next;
+            }
+            pieces.add(word.substring(start));
+            return pieces;
         }
 
         private static float textWidth(String text, PDFont font, float size) throws IOException {

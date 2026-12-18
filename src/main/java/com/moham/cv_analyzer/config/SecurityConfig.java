@@ -43,6 +43,7 @@ public class SecurityConfig {
             SecurityContextRepository securityContextRepository,
             @Qualifier("llmRateLimiter") TokenBucketRateLimiter llmRateLimiter,
             @Qualifier("authRateLimiter") TokenBucketRateLimiter authRateLimiter,
+            @Qualifier("exportRateLimiter") TokenBucketRateLimiter exportRateLimiter,
             @Value("${cover-letter.fact-check.enabled:true}") boolean factCheckEnabled,
             @Value("${cover-letter.revision.enabled:true}") boolean revisionEnabled
     ) throws Exception {
@@ -55,7 +56,7 @@ public class SecurityConfig {
                 // After authorization: the user is known, and unauthenticated
                 // calls to protected endpoints are already rejected.
                 .addFilterAfter(
-                        new RateLimitFilter(llmRateLimiter, authRateLimiter, coverLetterCost),
+                        new RateLimitFilter(llmRateLimiter, authRateLimiter, exportRateLimiter, coverLetterCost),
                         AuthorizationFilter.class
                 )
                 .cors(Customizer.withDefaults())

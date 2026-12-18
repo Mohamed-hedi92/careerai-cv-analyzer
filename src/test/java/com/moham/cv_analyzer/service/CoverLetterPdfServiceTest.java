@@ -116,6 +116,30 @@ class CoverLetterPdfServiceTest {
     }
 
     @Test
+    void aVeryLongWordIsBrokenQuicklyAndCompletely() throws Exception {
+        String word = "W".repeat(12_000);
+
+        long start = System.nanoTime();
+        byte[] pdf = service.render(INFO, "Betreff", "Bonn", DATE, "de", word);
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        assertTrue(millis < 5_000, "took " + millis + " ms");
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            String text = new PDFTextStripper().getText(document).replaceAll("\\s", "");
+            assertEquals(12_000, text.chars().filter(c -> c == 'W').count());
+        }
+    }
+
+    @Test
+    void overlongHeaderFieldsAreCut() {
+        String header = CoverLetterPdfService.headerLine(
+                new CvProfileDraft.PersonalInfo("N".repeat(100_000), null, null, null), false);
+
+        assertEquals(CoverLetterPdfService.MAX_HEADER_FIELD_LENGTH + 1, header.length());
+        assertTrue(header.endsWith("…"));
+    }
+
+    @Test
     void charactersOutsideTheFontDoNotFailTheExport() throws Exception {
         byte[] pdf = service.render(INFO, "Betreff 😀", "Bonn", DATE, "de", "Gruß 😀 und Łódź");
 
