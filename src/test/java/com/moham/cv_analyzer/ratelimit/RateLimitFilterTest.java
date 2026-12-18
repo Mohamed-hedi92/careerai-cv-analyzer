@@ -129,6 +129,31 @@ class RateLimitFilterTest {
         assertEquals(429, rejected.getStatus());
     }
 
+    @Test
+    void pdfExportHasItsOwnPerUserLimitAndDoesNotUseTheAiQuota() throws Exception {
+        TokenBucketRateLimiter llm = new TokenBucketRateLimiter(1, Duration.ofMinutes(60), Clock.systemUTC(), 100);
+        RateLimitFilter withExport = new RateLimitFilter(
+                llm,
+                new TokenBucketRateLimiter(2, Duration.ofMinutes(15), Clock.systemUTC(), 100),
+                new TokenBucketRateLimiter(2, Duration.ofMinutes(10), Clock.systemUTC(), 100),
+                1);
+        authenticateAs("alice@example.com");
+
+        for (int i = 0; i < 2; i++) {
+            MockFilterChain chain = new MockFilterChain();
+            withExport.doFilter(post("/api/cover-letters/pdf", "10.0.0.1"), new MockHttpServletResponse(), chain);
+            assertNotNull(chain.getRequest());
+        }
+        MockHttpServletResponse rejected = new MockHttpServletResponse();
+        MockFilterChain third = new MockFilterChain();
+        withExport.doFilter(post("/api/cover-letters/pdf", "10.0.0.1"), rejected, third);
+        assertNull(third.getRequest());
+        assertEquals(429, rejected.getStatus());
+
+        // The AI quota is untouched.
+        assertTrue(llm.tryConsume("user:alice@example.com").allowed());
+    }
+
     private static MockHttpServletRequest post(String uri, String remoteAddr) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
         request.setRemoteAddr(remoteAddr);

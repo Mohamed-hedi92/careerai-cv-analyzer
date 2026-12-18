@@ -48,6 +48,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/api/job-requirements/extract"
     );
 
+    /** Endpoints without an AI call that still cost CPU: own per-user bucket. */
+    static final Set<String> EXPORT_PATHS = Set.of(
+            "/api/cover-letters/pdf"
+    );
+
     static final Set<String> AUTH_PATHS = Set.of(
             "/api/auth/login",
             "/api/auth/register"
@@ -55,19 +60,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final TokenBucketRateLimiter llmLimiter;
     private final TokenBucketRateLimiter authLimiter;
+    private final TokenBucketRateLimiter exportLimiter;
     private final int coverLetterCost;
 
     public RateLimitFilter(TokenBucketRateLimiter llmLimiter, TokenBucketRateLimiter authLimiter) {
-        this(llmLimiter, authLimiter, 1);
+        this(llmLimiter, authLimiter, null, 1);
     }
 
     public RateLimitFilter(
             TokenBucketRateLimiter llmLimiter, TokenBucketRateLimiter authLimiter, int coverLetterCost) {
+        this(llmLimiter, authLimiter, null, coverLetterCost);
+    }
+
+    /** @param exportLimiter per-user limit for {@link #EXPORT_PATHS}; null: not limited */
+    public RateLimitFilter(TokenBucketRateLimiter llmLimiter, TokenBucketRateLimiter authLimiter,
+                           TokenBucketRateLimiter exportLimiter, int coverLetterCost) {
         if (coverLetterCost < 1) {
             throw new IllegalArgumentException("coverLetterCost must be at least 1");
         }
         this.llmLimiter = llmLimiter;
         this.authLimiter = authLimiter;
+        this.exportLimiter = exportLimiter;
         this.coverLetterCost = coverLetterCost;
     }
 
@@ -77,7 +90,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         String path = pathWithinApplication(request);
-        return !LLM_PATHS.contains(path) && !AUTH_PATHS.contains(path);
+        return !LLM_PATHS.contains(path) && !AUTH_PATHS.contains(path)
+                && !(exportLimiter != null && EXPORT_PATHS.contains(path));
     }
 
     @Override
@@ -90,7 +104,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String path = pathWithinApplication(request);
         TokenBucketRateLimiter.Decision decision;
 
-        if (LLM_PATHS.contains(path)) {
+        if (LLM_PATHS.contains(path) || EXPORT_PATHS.contains(path)) {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication == null
                     || !authentication.isAuthenticated()
@@ -99,8 +113,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 filterChain.doFilter(request, response);
                 return;
             }
-            int cost = COVER_LETTER_PATH.equals(path) ? coverLetterCost : 1;
-            decision = llmLimiter.tryConsume("user:" + authentication.getName(), cost);
+            String user = "user:" + authentication.getName();
+            if (EXPORT_PATHS.contains(path)) {
+                decision = exportLimiter.tryConsume(user);
+            } else {
+                int cost = COVER_LETTER_PATH.equals(path) ? coverLetterCost : 1;
+                decision = llmLimiter.tryConsume(user, cost);
+            }
         } else {
             decision = authLimiter.tryConsume("ip:" + request.getRemoteAddr());
         }

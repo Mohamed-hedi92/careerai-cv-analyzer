@@ -26,6 +26,16 @@ public class RateLimitConfig {
                 requests, Duration.ofMinutes(periodMinutes), Clock.systemUTC(), MAX_TRACKED_KEYS);
     }
 
+    /** PDF export: no AI call, but CPU per request; limited per user. */
+    @Bean
+    public TokenBucketRateLimiter exportRateLimiter(
+            @Value("${app.rate-limit.export.requests:30}") int requests,
+            @Value("${app.rate-limit.export.period-minutes:10}") long periodMinutes
+    ) {
+        return new TokenBucketRateLimiter(
+                requests, Duration.ofMinutes(periodMinutes), Clock.systemUTC(), MAX_TRACKED_KEYS);
+    }
+
     @Bean
     public TokenBucketRateLimiter authRateLimiter(
             @Value("${app.rate-limit.auth.requests:10}") int requests,
