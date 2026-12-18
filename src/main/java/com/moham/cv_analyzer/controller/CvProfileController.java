@@ -8,6 +8,7 @@ import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.service.CvProfileExtractionService;
 import com.moham.cv_analyzer.service.CvProfileService;
+import com.moham.cv_analyzer.service.ProfileTooLargeException;
 import com.moham.cv_analyzer.service.InvalidPdfException;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
 import com.moham.cv_analyzer.service.PdfExtractionService;
@@ -229,6 +230,9 @@ public class CvProfileController {
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Dieses Profil gibt es nicht mehr. Lade die Liste neu."));
+
+        } catch (ProfileTooLargeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
 
         } catch (Exception e) {
             log.error("Das Profil konnte nicht gespeichert werden.", e);

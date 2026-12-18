@@ -8,6 +8,7 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState(notice);
@@ -42,10 +43,11 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            email: normalizedEmail,
-            password,
-          }),
+          body: JSON.stringify(
+            isLogin
+              ? { email: normalizedEmail, password }
+              : { email: normalizedEmail, password, inviteCode: inviteCode.trim() }
+          ),
         }
       );
 
@@ -132,6 +134,21 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
             minLength={12}
             required
           />
+
+          {!isLogin && (
+            <>
+              <label htmlFor="auth-invite">Einladungscode</label>
+              <input
+                id="auth-invite"
+                type="text"
+                autoComplete="off"
+                placeholder="Den Code hast du mit der Einladung bekommen"
+                value={inviteCode}
+                onChange={(event) => setInviteCode(event.target.value)}
+                maxLength={100}
+              />
+            </>
+          )}
 
           <button
             className="auth-submit"
