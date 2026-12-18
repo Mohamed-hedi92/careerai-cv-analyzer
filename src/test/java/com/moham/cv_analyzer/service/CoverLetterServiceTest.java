@@ -297,6 +297,8 @@ class CoverLetterServiceTest {
 
         assertEquals(DRAFT, result.coverLetter());
         assertTrue(result.corrections().isEmpty());
+        assertTrue(result.warnings().contains("Die automatische Korrektur war gerade nicht möglich. "
+                + "Die markierten Stellen stehen deshalb noch im Text."), result.warnings().toString());
     }
 
     @Test

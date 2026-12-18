@@ -58,7 +58,12 @@ public final class CoverLetterReview {
             "ich bin überzeugt", "bin ich überzeugt", "gewinnbringend", "nahtlos",
             "tiefes verständnis", "hochmotiviert", "wertvollen beitrag", "idealer kandidat",
             "idealen kandidaten", "mit großem interesse", "leidenschaft",
-            "fundierte kenntnisse", "fundierten kenntnisse", "fundiertes wissen");
+            "fundierte kenntnisse", "fundierten kenntnisse", "fundiertes wissen",
+            // Claims of fit without content: the reader decides that.
+            "entspricht den anforderungen", "entsprechen den anforderungen",
+            "entspricht genau den anforderungen", "entsprechen genau den anforderungen",
+            "passt unmittelbar zu", "passt genau zu", "passt perfekt zu", "passen perfekt zu",
+            "befähigt mich", "befähigen mich");
 
     /** "40 %", "40%", "40 Prozent", "12,5 percent" */
     private static final Pattern PERCENTAGE = Pattern.compile(

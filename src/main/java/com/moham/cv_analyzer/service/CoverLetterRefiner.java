@@ -178,13 +178,26 @@ public class CoverLetterRefiner {
      *         fix, revision is switched off, or the model's answer is unusable
      */
     public String revise(String letter, String profileJson, List<CoverLetterReview.Issue> issues) {
+        return reviseChecked(letter, profileJson, issues).letter();
+    }
+
+    /**
+     * The revised letter, and whether the correction round could run.
+     * {@code completed} is false only when the AI call failed (limit,
+     * network): then the flagged passages are still in the letter and the
+     * user should know that nothing was corrected.
+     */
+    public record Revision(String letter, boolean completed) {
+    }
+
+    public Revision reviseChecked(String letter, String profileJson, List<CoverLetterReview.Issue> issues) {
         if (!revisionEnabled || issues == null || issues.isEmpty() || letter == null || letter.isBlank()) {
-            return letter;
+            return new Revision(letter, true);
         }
 
         List<FlaggedSentence> flagged = flaggedSentences(letter, issues);
         if (flagged.isEmpty()) {
-            return letter;
+            return new Revision(letter, true);
         }
 
         // Only the flagged sentences and their neighbours, not the whole
@@ -216,7 +229,7 @@ public class CoverLetterRefiner {
             // Best effort: any failure (limit, network, 4xx, empty answer)
             // keeps the draft instead of failing the whole letter.
             log.info("Cover letter revision skipped: {}", e.getClass().getSimpleName());
-            return letter;
+            return new Revision(letter, false);
         }
 
         LlmRevision parsed;
@@ -224,9 +237,9 @@ public class CoverLetterRefiner {
             parsed = jsonMapper.readValue(stripCodeFences(answer == null ? "" : answer), LlmRevision.class);
         } catch (Exception e) {
             log.warn("Cover letter revision returned unreadable JSON.");
-            return letter;
+            return new Revision(letter, true);
         }
-        return applyReplacements(letter, profileJson, flagged, parsed);
+        return new Revision(applyReplacements(letter, profileJson, flagged, parsed), true);
     }
 
     /** A sentence of the letter, as written, with the problems found in it. */

@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Sets a cover letter as an A4 PDF, in the common German short form:
@@ -38,6 +39,10 @@ import java.util.Locale;
  * <p>The standard Helvetica font covers German and Western European text
  * (WinAnsi). A character outside it (an emoji, say) is replaced by "?"
  * instead of failing the whole export.
+ *
+ * <p>The end of the letter is kept together: the last paragraph, the
+ * closing formula, the name and the date never get split across pages, so
+ * a second page never holds only "Mit freundlichen Grüßen".
  */
 @Service
 public class CoverLetterPdfService {
@@ -51,7 +56,13 @@ public class CoverLetterPdfService {
     private static final float HEADER_SIZE = 9f;
     private static final float SUBJECT_SIZE = 12f;
     private static final float BODY_SIZE = 11f;
-    private static final float LINE_FACTOR = 1.45f;
+    private static final float LINE_FACTOR = 1.35f;
+
+    /** The closing formula: it stays on one page with the paragraph before it. */
+    private static final Pattern CLOSING = Pattern.compile(
+            "^(mit (freundlichen|besten|herzlichen) grüßen|freundliche grüße|beste grüße|viele grüße"
+                    + "|kind regards|best regards|yours sincerely|yours faithfully|sincerely)[,.!]?$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private static final DateTimeFormatter ENGLISH_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
@@ -81,20 +92,38 @@ public class CoverLetterPdfService {
                     writer.space(BODY_SIZE * LINE_FACTOR * 1.5f);
                 }
 
-                for (String line : letter.strip().replace("\r\n", "\n").replace('\r', '\n').split("\n", -1)) {
-                    if (line.isBlank()) {
-                        writer.space(BODY_SIZE * LINE_FACTOR);
-                    } else {
-                        writer.paragraph(line.strip(), regular, BODY_SIZE, 0f);
+                String closingPlace = blankToNull(place);
+                String dateLine = null;
+                if (date != null) {
+                    String formatted = (english ? ENGLISH_DATE : GERMAN_DATE).format(date);
+                    dateLine = closingPlace == null ? formatted : closingPlace + ", " + formatted;
+                }
+                float bodyLeading = BODY_SIZE * LINE_FACTOR;
+
+                List<Paragraph> paragraphs = paragraphs(letter);
+                int tailStart = tailStart(paragraphs);
+                for (int i = 0; i < paragraphs.size(); i++) {
+                    Paragraph paragraph = paragraphs.get(i);
+                    if (i == tailStart) {
+                        float tail = 0;
+                        for (int j = i; j < paragraphs.size(); j++) {
+                            tail += paragraphs.get(j).blankLinesBefore() * bodyLeading
+                                    + writer.height(paragraphs.get(j).lines(), regular, BODY_SIZE);
+                        }
+                        if (dateLine != null) {
+                            tail += 2 * bodyLeading + writer.height(List.of(dateLine), regular, BODY_SIZE);
+                        }
+                        writer.keepTogether(tail);
+                    }
+                    writer.space(paragraph.blankLinesBefore() * bodyLeading);
+                    for (String line : paragraph.lines()) {
+                        writer.paragraph(line, regular, BODY_SIZE, 0f);
                     }
                 }
 
-                String closingPlace = blankToNull(place);
-                if (date != null) {
-                    String formatted = (english ? ENGLISH_DATE : GERMAN_DATE).format(date);
-                    writer.space(BODY_SIZE * LINE_FACTOR * 2);
-                    writer.paragraph(closingPlace == null ? formatted : closingPlace + ", " + formatted,
-                            regular, BODY_SIZE, 0f);
+                if (dateLine != null) {
+                    writer.space(2 * bodyLeading);
+                    writer.paragraph(dateLine, regular, BODY_SIZE, 0f);
                 }
             }
 
@@ -104,6 +133,45 @@ public class CoverLetterPdfService {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not render cover letter PDF", e);
         }
+    }
+
+    /** Lines that belong together, and how many blank lines came before them. */
+    record Paragraph(int blankLinesBefore, List<String> lines) {
+    }
+
+    static List<Paragraph> paragraphs(String letter) {
+        List<Paragraph> paragraphs = new ArrayList<>();
+        List<String> current = null;
+        int blank = 0;
+        for (String raw : letter.strip().replace("\r\n", "\n").replace('\r', '\n').split("\n", -1)) {
+            String line = raw.strip();
+            if (line.isEmpty()) {
+                blank++;
+                current = null;
+                continue;
+            }
+            if (current == null) {
+                current = new ArrayList<>();
+                paragraphs.add(new Paragraph(blank, current));
+                blank = 0;
+            }
+            current.add(line);
+        }
+        return paragraphs;
+    }
+
+    /**
+     * Index of the first paragraph that must stay on the same page as the
+     * end of the letter: the one before the closing formula, or the last
+     * paragraph if there is no closing formula.
+     */
+    static int tailStart(List<Paragraph> paragraphs) {
+        for (int i = paragraphs.size() - 1; i >= 0; i--) {
+            if (CLOSING.matcher(paragraphs.get(i).lines().get(0)).matches()) {
+                return Math.max(0, i - 1);
+            }
+        }
+        return Math.max(0, paragraphs.size() - 1);
     }
 
     static String headerLine(CvProfileDraft.PersonalInfo info, boolean english) {
@@ -154,6 +222,7 @@ public class CoverLetterPdfService {
         private final float width;
         private PDPageContentStream stream;
         private float y;
+        private boolean atPageTop;
 
         Writer(PDDocument document) throws IOException {
             this.document = document;
@@ -169,10 +238,30 @@ public class CoverLetterPdfService {
             document.addPage(page);
             stream = new PDPageContentStream(document, page);
             y = PDRectangle.A4.getHeight() - MARGIN_TOP;
+            atPageTop = true;
         }
 
+        /** Vertical space; none at the top of a new page. */
         void space(float points) {
-            y -= points;
+            if (!atPageTop) {
+                y -= points;
+            }
+        }
+
+        /** Starts a new page unless the next {@code height} points fit on this one. */
+        void keepTogether(float height) throws IOException {
+            float pageHeight = PDRectangle.A4.getHeight() - MARGIN_TOP - MARGIN_BOTTOM;
+            if (!atPageTop && height <= pageHeight && y - height < MARGIN_BOTTOM) {
+                newPage();
+            }
+        }
+
+        float height(List<String> lines, PDFont font, float size) throws IOException {
+            float total = 0;
+            for (String line : lines) {
+                total += wrap(drawable(line, font), font, size).size() * size * LINE_FACTOR;
+            }
+            return total;
         }
 
         /** One source line, wrapped at word boundaries to the text width. */
@@ -189,10 +278,12 @@ public class CoverLetterPdfService {
                 stream.newLineAtOffset(MARGIN_LEFT, y);
                 stream.showText(line);
                 stream.endText();
+                atPageTop = false;
             }
         }
 
         void rule() throws IOException {
+            atPageTop = false;
             y -= 4;
             stream.setStrokingColor(0.75f, 0.75f, 0.75f);
             stream.setLineWidth(0.5f);

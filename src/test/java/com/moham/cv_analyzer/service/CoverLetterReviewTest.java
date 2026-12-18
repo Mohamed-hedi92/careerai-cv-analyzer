@@ -131,6 +131,21 @@ class CoverLetterReviewTest {
     }
 
     @Test
+    void flagsClaimsOfFitWithoutContent() {
+        List<String> warnings = CoverLetterReview.findUnsupportedClaims(
+                "Diese Erfahrungen entsprechen den Anforderungen an die Entwicklung Ihrer Suite. "
+                        + "Das befähigt mich, Querschnittsaufgaben zu übernehmen.",
+                PROFILE,
+                AD
+        );
+
+        assertTrue(warnings.stream().anyMatch(
+                w -> w.startsWith("„entsprechen den Anforderungen“ klingt nach Floskel")), warnings.toString());
+        assertTrue(warnings.stream().anyMatch(
+                w -> w.startsWith("„befähigt mich“ klingt nach Floskel")), warnings.toString());
+    }
+
+    @Test
     void returnsRevisableIssuesWithTheirKind() {
         List<CoverLetterReview.Issue> issues = CoverLetterReview.findRevisableIssues(
                 "Ich war maßgeblich beteiligt, leite Workshops, übernehme Rufbereitschaften "

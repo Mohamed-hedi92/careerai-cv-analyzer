@@ -155,8 +155,9 @@ public class CoverLetterService {
 
         STRUCTURE AND LENGTH:
 
-        - Aim for approximately 300 to 400 words.
-        - Use 4 to 6 meaningful paragraphs.
+        - Write 280 to 350 words, never more than 350: the letter must fit
+          on one A4 page together with the letter head the app adds.
+        - Use 4 to 5 meaningful paragraphs.
         - Include a concise, relevant opening.
         - Focus on the strongest evidence from the CV.
         - End with a short, natural invitation to a conversation.
@@ -295,8 +296,8 @@ public class CoverLetterService {
 
         // 2. One correction round for all of them. It sometimes keeps a
         //    sentence it has already merged into the previous one.
-        String letter = CoverLetterReview.removeRepeatedSentences(
-                refiner.revise(draft, profileJson, issues));
+        CoverLetterRefiner.Revision revision = refiner.reviseChecked(draft, profileJson, issues);
+        String letter = CoverLetterReview.removeRepeatedSentences(revision.letter());
 
         List<String> corrections = new ArrayList<>();
         if (!letter.equals(draft)) {
@@ -319,6 +320,10 @@ public class CoverLetterService {
             if (occursIn(issue.text(), letter) && !overlapsExistingWarning(issue.text(), warnings)) {
                 warnings.add(issue.warning());
             }
+        }
+        if (!revision.completed()) {
+            warnings.add("Die automatische Korrektur war gerade nicht möglich. "
+                    + "Die markierten Stellen stehen deshalb noch im Text.");
         }
         if (!factCheck.completed()) {
             warnings.add("Die zusätzliche Faktenprüfung war gerade nicht möglich. "
