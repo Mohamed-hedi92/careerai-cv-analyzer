@@ -1,6 +1,7 @@
 package com.moham.cv_analyzer.controller;
 
 import com.moham.cv_analyzer.model.AppUser;
+import com.moham.cv_analyzer.ratelimit.LoginAttemptGuard;
 import com.moham.cv_analyzer.service.EmailAlreadyRegisteredException;
 import com.moham.cv_analyzer.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -15,9 +16,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,6 +41,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private SessionAuthenticationStrategy sessionAuthenticationStrategy;
+
+    @MockitoBean
+    private LoginAttemptGuard loginAttemptGuard;
 
     private static final String CREDENTIALS = """
             {"email":"max@example.com","password":"ein-langes-passwort"}
@@ -93,6 +99,20 @@ class AuthControllerTest {
         mockMvc.perform(post("/api/auth/login").contentType("application/json").content(CREDENTIALS))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("E-Mail-Adresse oder Passwort ist falsch."));
+
+        verify(loginAttemptGuard).recordFailure("max@example.com");
+    }
+
+    @Test
+    void loginForABlockedAccountReturns429WithoutCheckingThePassword() throws Exception {
+        when(loginAttemptGuard.secondsUntilAllowed("max@example.com")).thenReturn(120L);
+
+        mockMvc.perform(post("/api/auth/login").contentType("application/json").content(CREDENTIALS))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "120"))
+                .andExpect(jsonPath("$.error").exists());
+
+        verifyNoInteractions(authenticationManager);
     }
 
     @Test

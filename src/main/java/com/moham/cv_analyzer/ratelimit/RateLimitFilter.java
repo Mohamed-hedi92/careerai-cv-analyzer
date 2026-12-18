@@ -11,6 +11,7 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -145,11 +146,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
         );
     }
 
-    private static String pathWithinApplication(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        String contextPath = request.getContextPath();
-        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
-            uri = uri.substring(contextPath.length());
+    private static final UrlPathHelper PATH_HELPER = new UrlPathHelper();
+
+    /**
+     * The path as the router sees it: percent-decoded, without ";..."
+     * parameters and without a trailing slash. Comparing the raw request URI
+     * let "/api/auth/l%6Fgin" reach the login handler without being counted.
+     */
+    static String pathWithinApplication(HttpServletRequest request) {
+        String uri = PATH_HELPER.getPathWithinApplication(request);
+        while (uri.length() > 1 && uri.endsWith("/")) {
+            uri = uri.substring(0, uri.length() - 1);
         }
         if (uri.length() > 1 && uri.endsWith("/")) {
             uri = uri.substring(0, uri.length() - 1);

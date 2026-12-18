@@ -20,8 +20,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Memory is bounded: at most {@code maxTrackedKeys} keys are kept. When
  * the map is full, fully refilled buckets are dropped (at most once per
- * second). If it is still full, a new key is rejected until space frees up.
- * That fails closed: a flood of new users or IPs cannot grow the map.
+ * second). If it is still full, the bucket used longest ago is dropped. A
+ * flood of new IPs therefore cannot grow the map, and it cannot lock out
+ * every new visitor either (which rejecting new keys did). The cost: a key
+ * dropped this way starts again with a full bucket.
  */
 public class TokenBucketRateLimiter {
 
@@ -54,8 +56,6 @@ public class TokenBucketRateLimiter {
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
     private final AtomicLong lastEvictionMillis = new AtomicLong(Long.MIN_VALUE);
 
-    /** How long a new key waits when the map is full. */
-    static final long FULL_RETRY_AFTER_SECONDS = 60;
     private static final long EVICTION_INTERVAL_MILLIS = 1000;
 
     public TokenBucketRateLimiter(int capacity, Duration refillPeriod, Clock clock, int maxTrackedKeys) {
@@ -93,8 +93,8 @@ public class TokenBucketRateLimiter {
         if (bucket == null) {
             if (buckets.size() >= maxTrackedKeys) {
                 evictFullBucketsAtMostOncePerInterval(now);
-                if (buckets.size() >= maxTrackedKeys) {
-                    return Decision.reject(FULL_RETRY_AFTER_SECONDS);
+                while (buckets.size() >= maxTrackedKeys && evictLeastRecentlyUsed()) {
+                    // one bucket per round; usually a single one
                 }
             }
             bucket = buckets.computeIfAbsent(key, ignored -> new Bucket(capacity, now));
@@ -105,11 +105,45 @@ public class TokenBucketRateLimiter {
                 bucket.tokens -= needed;
                 return Decision.allow();
             }
-            double missingTokens = needed - bucket.tokens;
-            long waitMillis = (long) Math.ceil(missingTokens / tokensPerMilli);
-            long waitSeconds = Math.max(1, (long) Math.ceil(waitMillis / 1000.0));
-            return Decision.reject(waitSeconds);
+            return Decision.reject(secondsFor(needed - bucket.tokens));
         }
+    }
+
+    /**
+     * Whether one token is available, without taking it. A key that is not
+     * tracked has a full bucket.
+     */
+    public Decision peek(String key) {
+        Bucket bucket = buckets.get(key);
+        if (bucket == null) {
+            return Decision.allow();
+        }
+        synchronized (bucket) {
+            refill(bucket, clock.millis());
+            return bucket.tokens >= 1.0 ? Decision.allow() : Decision.reject(secondsFor(1.0 - bucket.tokens));
+        }
+    }
+
+    private long secondsFor(double missingTokens) {
+        long waitMillis = (long) Math.ceil(missingTokens / tokensPerMilli);
+        return Math.max(1, (long) Math.ceil(waitMillis / 1000.0));
+    }
+
+    /** Drops the bucket that was used longest ago. False when the map is empty. */
+    private boolean evictLeastRecentlyUsed() {
+        String oldestKey = null;
+        long oldest = Long.MAX_VALUE;
+        for (Map.Entry<String, Bucket> entry : buckets.entrySet()) {
+            long used;
+            synchronized (entry.getValue()) {
+                used = entry.getValue().lastRefillMillis;
+            }
+            if (used < oldest) {
+                oldest = used;
+                oldestKey = entry.getKey();
+            }
+        }
+        return oldestKey != null && buckets.remove(oldestKey) != null;
     }
 
     int trackedKeys() {

@@ -36,6 +36,19 @@ public class RateLimitConfig {
                 requests, Duration.ofMinutes(periodMinutes), Clock.systemUTC(), MAX_TRACKED_KEYS);
     }
 
+    /**
+     * Failed logins per account (normalized email), on top of the per-IP
+     * limit: guessing one account's password from many addresses is bounded.
+     */
+    @Bean
+    public TokenBucketRateLimiter loginAccountRateLimiter(
+            @Value("${app.rate-limit.login-account.failures:10}") int failures,
+            @Value("${app.rate-limit.login-account.period-minutes:15}") long periodMinutes
+    ) {
+        return new TokenBucketRateLimiter(
+                failures, Duration.ofMinutes(periodMinutes), Clock.systemUTC(), MAX_TRACKED_KEYS);
+    }
+
     @Bean
     public TokenBucketRateLimiter authRateLimiter(
             @Value("${app.rate-limit.auth.requests:10}") int requests,

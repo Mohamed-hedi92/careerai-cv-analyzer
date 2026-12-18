@@ -154,6 +154,26 @@ class RateLimitFilterTest {
         assertTrue(llm.tryConsume("user:alice@example.com").allowed());
     }
 
+    @Test
+    void encodedOrSlashedPathsAreCountedLikeThePlainPath() throws Exception {
+        RateLimitFilter strict = new RateLimitFilter(
+                new TokenBucketRateLimiter(5, Duration.ofMinutes(60), Clock.systemUTC(), 100),
+                new TokenBucketRateLimiter(1, Duration.ofMinutes(15), Clock.systemUTC(), 100));
+
+        MockFilterChain first = new MockFilterChain();
+        strict.doFilter(post("/api/auth/l%6Fgin", "10.0.0.9"), new MockHttpServletResponse(), first);
+        assertNotNull(first.getRequest());
+
+        for (String path : new String[] {"/api/auth/login", "/api/auth/l%6Fgin", "/api/auth/login/",
+                "/api/auth/login;x=1"}) {
+            MockHttpServletResponse rejected = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            strict.doFilter(post(path, "10.0.0.9"), rejected, chain);
+            assertNull(chain.getRequest(), path);
+            assertEquals(429, rejected.getStatus(), path);
+        }
+    }
+
     private static MockHttpServletRequest post(String uri, String remoteAddr) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
         request.setRemoteAddr(remoteAddr);

@@ -43,6 +43,11 @@ published on a port of its own.
 
 `.env` is in `.gitignore`; secrets never go into the repository or the images.
 
+The per-IP login limit counts the address that nginx sees. When another reverse
+proxy (Caddy, Traefik, a load balancer) runs in front of it, enable the
+`set_real_ip_from` lines in `frontend/nginx.conf` for that proxy's address;
+otherwise all visitors share one login limit.
+
 ## Development
 
 ```bash

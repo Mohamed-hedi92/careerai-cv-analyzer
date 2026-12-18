@@ -100,20 +100,21 @@ class TokenBucketRateLimiterTest {
         TokenBucketRateLimiter limiter = new TokenBucketRateLimiter(1, Duration.ofMinutes(10), clock, 2);
 
         limiter.tryConsume("ip:1");
+        clock.advance(Duration.ofSeconds(1));
         limiter.tryConsume("ip:2");
         assertEquals(2, limiter.trackedKeys());
 
-        // Both keys are still empty: nothing can be evicted. The new key is
-        // rejected instead of growing the map past its limit.
-        TokenBucketRateLimiter.Decision full = limiter.tryConsume("ip:3");
-        assertFalse(full.allowed());
-        assertEquals(TokenBucketRateLimiter.FULL_RETRY_AFTER_SECONDS, full.retryAfterSeconds());
+        // Both keys are still empty, so no full bucket can be dropped. The
+        // new key is not locked out: the bucket used longest ago (ip:1) goes.
+        clock.advance(Duration.ofSeconds(1));
+        assertTrue(limiter.tryConsume("ip:3").allowed());
         assertEquals(2, limiter.trackedKeys());
-        assertFalse(limiter.tryConsume("ip:1").allowed());
+        assertFalse(limiter.tryConsume("ip:2").allowed());
+        assertFalse(limiter.tryConsume("ip:3").allowed());
 
         clock.advance(Duration.ofMinutes(10));
         limiter.tryConsume("ip:4");
-        // ip:1, ip:2 and ip:3 had refilled completely and were dropped.
+        // ip:2 and ip:3 had refilled completely and were dropped.
         assertEquals(1, limiter.trackedKeys());
     }
 
@@ -127,6 +128,31 @@ class TokenBucketRateLimiterTest {
             clock.advance(Duration.ofMillis(10));
         }
         assertTrue(limiter.trackedKeys() <= 3);
+    }
+
+    @Test
+    void aFullMapNeverLocksOutNewKeys() {
+        MutableClock clock = new MutableClock();
+        TokenBucketRateLimiter limiter = new TokenBucketRateLimiter(1, Duration.ofMinutes(10), clock, 3);
+
+        for (int i = 0; i < 50; i++) {
+            assertTrue(limiter.tryConsume("ip:" + i).allowed(), "key " + i);
+            clock.advance(Duration.ofMillis(10));
+        }
+        assertEquals(3, limiter.trackedKeys());
+    }
+
+    @Test
+    void peekDoesNotTakeAToken() {
+        MutableClock clock = new MutableClock();
+        TokenBucketRateLimiter limiter = new TokenBucketRateLimiter(1, Duration.ofMinutes(10), clock, 100);
+
+        assertTrue(limiter.peek("user:a").allowed());
+        assertTrue(limiter.peek("user:a").allowed());
+        assertTrue(limiter.tryConsume("user:a").allowed());
+        TokenBucketRateLimiter.Decision empty = limiter.peek("user:a");
+        assertFalse(empty.allowed());
+        assertTrue(empty.retryAfterSeconds() >= 599 && empty.retryAfterSeconds() <= 600);
     }
 
     @Test
