@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.security.Principal;
 import java.util.Map;
 
 @RestController
@@ -32,7 +33,8 @@ public class AnalysisController {
 
     @PostMapping
     public ResponseEntity<?> analyze(@RequestParam("cv") MultipartFile cvFile,
-                                     @RequestParam("jobAd") String jobAd) {
+                                     @RequestParam("jobAd") String jobAd,
+                                     Principal principal) {
         if (cvFile.isEmpty()) return badRequest("Bitte lade deinen Lebenslauf hoch.");
         if (!"application/pdf".equals(cvFile.getContentType())) return badRequest("Bitte lade eine PDF-Datei hoch.");
         if (jobAd == null || jobAd.isBlank()) return badRequest("Bitte füge die Stellenanzeige ein.");
@@ -43,7 +45,7 @@ public class AnalysisController {
                 return ResponseEntity.unprocessableEntity().body(
                         Map.of("error", "Im PDF ist kein lesbarer Text. Falls es ein Scan ist, exportiere den Lebenslauf als Text-PDF."));
             }
-            AnalysisResult result = llmService.analyze(cvText, jobAd);
+            AnalysisResult result = llmService.analyze(principal.getName(), cvText, jobAd);
             return ResponseEntity.ok(result);
         } catch (InvalidPdfException e) {
             return badRequest(e.getMessage());

@@ -106,6 +106,29 @@ class RateLimitFilterTest {
         assertRejected(post("/api/job-requirements/extract", "10.0.0.1"));
     }
 
+    @Test
+    void coverLetterCountsOnePerPossibleAiCall() throws Exception {
+        RateLimitFilter costly = new RateLimitFilter(
+                new TokenBucketRateLimiter(4, Duration.ofMinutes(60), Clock.systemUTC(), 100),
+                new TokenBucketRateLimiter(2, Duration.ofMinutes(15), Clock.systemUTC(), 100),
+                3);
+        authenticateAs("alice@example.com");
+
+        MockFilterChain first = new MockFilterChain();
+        costly.doFilter(post("/api/cover-letters/generate", "10.0.0.1"), new MockHttpServletResponse(), first);
+        assertNotNull(first.getRequest());
+
+        MockFilterChain analysis = new MockFilterChain();
+        costly.doFilter(post("/api/analysis", "10.0.0.1"), new MockHttpServletResponse(), analysis);
+        assertNotNull(analysis.getRequest());
+
+        MockHttpServletResponse rejected = new MockHttpServletResponse();
+        MockFilterChain second = new MockFilterChain();
+        costly.doFilter(post("/api/cover-letters/generate", "10.0.0.1"), rejected, second);
+        assertNull(second.getRequest());
+        assertEquals(429, rejected.getStatus());
+    }
+
     private static MockHttpServletRequest post(String uri, String remoteAddr) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
         request.setRemoteAddr(remoteAddr);

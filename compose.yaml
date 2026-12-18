@@ -35,6 +35,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/cv_analyzer
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
+      LLM_REFINE_MODEL: ${LLM_REFINE_MODEL:-}
       # Behind nginx: take the client IP from X-Forwarded-For, so the
       # login rate limit counts per user and not per proxy.
       SERVER_FORWARD_HEADERS_STRATEGY: native

@@ -21,7 +21,8 @@ import java.util.Set;
  *
  * <ul>
  *   <li>LLM endpoints: per authenticated user. Every call costs tokens on the
- *       shared API key.</li>
+ *       shared API key. A cover letter counts as several requests, one per
+ *       AI call it can make (draft, fact check, revision).</li>
  *   <li>Login and registration: per client IP, against password guessing and
  *       mass sign-ups.</li>
  * </ul>
@@ -38,10 +39,12 @@ import java.util.Set;
  */
 public class RateLimitFilter extends OncePerRequestFilter {
 
+    static final String COVER_LETTER_PATH = "/api/cover-letters/generate";
+
     static final Set<String> LLM_PATHS = Set.of(
             "/api/analysis",
             "/api/cv-profiles/extract",
-            "/api/cover-letters/generate",
+            COVER_LETTER_PATH,
             "/api/job-requirements/extract"
     );
 
@@ -52,10 +55,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final TokenBucketRateLimiter llmLimiter;
     private final TokenBucketRateLimiter authLimiter;
+    private final int coverLetterCost;
 
     public RateLimitFilter(TokenBucketRateLimiter llmLimiter, TokenBucketRateLimiter authLimiter) {
+        this(llmLimiter, authLimiter, 1);
+    }
+
+    public RateLimitFilter(
+            TokenBucketRateLimiter llmLimiter, TokenBucketRateLimiter authLimiter, int coverLetterCost) {
+        if (coverLetterCost < 1) {
+            throw new IllegalArgumentException("coverLetterCost must be at least 1");
+        }
         this.llmLimiter = llmLimiter;
         this.authLimiter = authLimiter;
+        this.coverLetterCost = coverLetterCost;
     }
 
     @Override
@@ -86,7 +99,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 filterChain.doFilter(request, response);
                 return;
             }
-            decision = llmLimiter.tryConsume("user:" + authentication.getName());
+            int cost = COVER_LETTER_PATH.equals(path) ? coverLetterCost : 1;
+            decision = llmLimiter.tryConsume("user:" + authentication.getName(), cost);
         } else {
             decision = authLimiter.tryConsume("ip:" + request.getRemoteAddr());
         }

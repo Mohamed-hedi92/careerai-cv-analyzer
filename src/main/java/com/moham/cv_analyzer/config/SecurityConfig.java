@@ -42,14 +42,20 @@ public class SecurityConfig {
             HttpSecurity http,
             SecurityContextRepository securityContextRepository,
             @Qualifier("llmRateLimiter") TokenBucketRateLimiter llmRateLimiter,
-            @Qualifier("authRateLimiter") TokenBucketRateLimiter authRateLimiter
+            @Qualifier("authRateLimiter") TokenBucketRateLimiter authRateLimiter,
+            @Value("${cover-letter.fact-check.enabled:true}") boolean factCheckEnabled,
+            @Value("${cover-letter.revision.enabled:true}") boolean revisionEnabled
     ) throws Exception {
+
+        // A cover letter makes up to three AI calls: the draft, the fact check
+        // and the revision. Each counts against the user's quota.
+        int coverLetterCost = 1 + (factCheckEnabled ? 1 : 0) + (revisionEnabled ? 1 : 0);
 
         http
                 // After authorization: the user is known, and unauthenticated
                 // calls to protected endpoints are already rejected.
                 .addFilterAfter(
-                        new RateLimitFilter(llmRateLimiter, authRateLimiter),
+                        new RateLimitFilter(llmRateLimiter, authRateLimiter, coverLetterCost),
                         AuthorizationFilter.class
                 )
                 .cors(Customizer.withDefaults())

@@ -103,14 +103,53 @@ class TokenBucketRateLimiterTest {
         limiter.tryConsume("ip:2");
         assertEquals(2, limiter.trackedKeys());
 
-        // Both keys are still empty: nothing can be evicted, the limit stays.
-        limiter.tryConsume("ip:3");
+        // Both keys are still empty: nothing can be evicted. The new key is
+        // rejected instead of growing the map past its limit.
+        TokenBucketRateLimiter.Decision full = limiter.tryConsume("ip:3");
+        assertFalse(full.allowed());
+        assertEquals(TokenBucketRateLimiter.FULL_RETRY_AFTER_SECONDS, full.retryAfterSeconds());
+        assertEquals(2, limiter.trackedKeys());
         assertFalse(limiter.tryConsume("ip:1").allowed());
 
         clock.advance(Duration.ofMinutes(10));
         limiter.tryConsume("ip:4");
         // ip:1, ip:2 and ip:3 had refilled completely and were dropped.
         assertEquals(1, limiter.trackedKeys());
+    }
+
+    @Test
+    void mapNeverGrowsPastTheLimit() {
+        MutableClock clock = new MutableClock();
+        TokenBucketRateLimiter limiter = new TokenBucketRateLimiter(1, Duration.ofMinutes(10), clock, 3);
+
+        for (int i = 0; i < 50; i++) {
+            limiter.tryConsume("ip:" + i);
+            clock.advance(Duration.ofMillis(10));
+        }
+        assertTrue(limiter.trackedKeys() <= 3);
+    }
+
+    @Test
+    void expensiveRequestsConsumeSeveralTokens() {
+        MutableClock clock = new MutableClock();
+        TokenBucketRateLimiter limiter = new TokenBucketRateLimiter(4, Duration.ofMinutes(60), clock, 100);
+
+        assertTrue(limiter.tryConsume("user:a", 3).allowed());
+        assertTrue(limiter.tryConsume("user:a").allowed());
+        TokenBucketRateLimiter.Decision rejected = limiter.tryConsume("user:a", 3);
+        assertFalse(rejected.allowed());
+        // 3 tokens missing at 4 per hour: 45 minutes.
+        assertTrue(rejected.retryAfterSeconds() >= 45 * 60 && rejected.retryAfterSeconds() <= 45 * 60 + 1);
+    }
+
+    @Test
+    void costAboveCapacityCountsAsCapacity() {
+        MutableClock clock = new MutableClock();
+        TokenBucketRateLimiter limiter = new TokenBucketRateLimiter(2, Duration.ofMinutes(60), clock, 100);
+
+        assertTrue(limiter.tryConsume("user:a", 3).allowed());
+        assertFalse(limiter.tryConsume("user:a").allowed());
+        assertThrows(IllegalArgumentException.class, () -> limiter.tryConsume("user:a", 0));
     }
 
     @Test
