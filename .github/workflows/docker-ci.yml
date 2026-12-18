@@ -60,8 +60,12 @@ jobs:
           H='Host: beta-check.trycloudflare.com'
           token=$(curl -fsS -c tunnel.txt -H "$H" -H 'X-Forwarded-Proto: https' \
             http://localhost:3000/api/auth/csrf | jq -r .token)
+          # The session cookie is Secure (the backend sees https), so curl
+          # would not send it back to http://localhost: pass it by hand.
+          session=$(awk '/JSESSIONID/ {print $7}' tunnel.txt)
+          test -n "$session"
           status=$(curl -s -o response.json -w '%{http_code}' \
-            -b tunnel.txt -c tunnel.txt \
+            -H "Cookie: JSESSIONID=$session" \
             -H "$H" -H 'X-Forwarded-Proto: https' -H 'CF-Connecting-IP: 203.0.113.7' \
             -H 'Origin: https://beta-check.trycloudflare.com' \
             -H 'Content-Type: application/json' \
