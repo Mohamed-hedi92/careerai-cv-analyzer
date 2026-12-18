@@ -63,7 +63,7 @@ class PdfExtractionServiceTest {
         byte[] tooLong = pdf(11, "x");
 
         InvalidPdfException e = assertThrows(InvalidPdfException.class, () -> extract(tooLong));
-        assertEquals("The PDF has more than 10 pages.", e.getMessage());
+        assertEquals("Das PDF hat mehr als 10 Seiten.", e.getMessage());
     }
 
     @Test

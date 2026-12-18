@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import com.moham.cv_analyzer.ratelimit.LoginAttemptGuard;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -26,6 +27,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.csrf.CsrfToken;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
 
 @RestController
@@ -37,15 +40,20 @@ public class AuthController {
     private final SecurityContextRepository securityContextRepository;
     private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
     private final LoginAttemptGuard loginAttemptGuard;
+    private final byte[] inviteCode;
 
     public AuthController(
             UserService userService,
             AuthenticationManager authenticationManager,
             SecurityContextRepository securityContextRepository,
             SessionAuthenticationStrategy sessionAuthenticationStrategy,
-            LoginAttemptGuard loginAttemptGuard
+            LoginAttemptGuard loginAttemptGuard,
+            @Value("${app.registration.invite-code:}") String inviteCode
     ) {
         this.loginAttemptGuard = loginAttemptGuard;
+        this.inviteCode = inviteCode == null || inviteCode.isBlank()
+                ? null
+                : inviteCode.trim().getBytes(StandardCharsets.UTF_8);
         this.userService = userService;
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
@@ -53,9 +61,16 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(
+    public ResponseEntity<?> register(
             @Valid @RequestBody RegisterRequest request
     ) {
+        // Closed beta: with a code configured, only people who got it can sign
+        // up. Checked first, so strangers learn nothing about existing accounts.
+        if (inviteCode != null && !inviteCodeMatches(request.inviteCode())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Der Einladungscode ist falsch. Frag die Person, die dich eingeladen hat."));
+        }
+
         AppUser user = userService.register(
                 request.email(),
                 request.password()
@@ -131,6 +146,12 @@ public class AuthController {
                     .status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("error", "E-Mail-Adresse oder Passwort ist falsch."));
         }
+    }
+
+    /** Constant-time comparison: the response time says nothing about the code. */
+    private boolean inviteCodeMatches(String given) {
+        byte[] candidate = (given == null ? "" : given.trim()).getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(inviteCode, candidate);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

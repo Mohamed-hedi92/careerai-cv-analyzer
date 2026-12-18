@@ -124,6 +124,10 @@ export default function App() {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const [sessionNotice, setSessionNotice] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // CV Analyzer
   const [file, setFile] = useState(null);
@@ -329,6 +333,44 @@ export default function App() {
       );
     } finally {
       setLogoutLoading(false);
+    }
+  }
+
+  // Konto mit allen Profilen löschen
+  async function handleDeleteAccount(e) {
+    e.preventDefault();
+    setDeleteError('');
+
+    if (!deleteConfirmed || !deletePassword) {
+      setDeleteError('Bestätige das Löschen und gib dein Passwort ein.');
+      return;
+    }
+
+    setDeleteLoading(true);
+
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/account`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(response, 'Das Konto konnte nicht gelöscht werden. Versuche es noch einmal.')
+        );
+      }
+
+      setDeletePassword('');
+      setDeleteConfirmed(false);
+      setUser(null);
+      resetUserData();
+      setActivePage('dashboard');
+      setSessionNotice('Dein Konto und alle Profile wurden gelöscht.');
+    } catch (err) {
+      setDeleteError(err.message || 'Das Konto konnte nicht gelöscht werden. Versuche es noch einmal.');
+    } finally {
+      setDeleteLoading(false);
     }
   }
 
@@ -976,10 +1018,20 @@ export default function App() {
               {activePage === 'profile' && 'Mein CV-Profil'}
               {activePage === 'extractor' && 'Anforderungen'}
               {activePage === 'cover-letter' && 'Anschreiben'}
+              {activePage === 'account' && 'Konto'}
             </strong>
           </div>
 
           <div className="topbar-right">
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setActivePage('account')}
+              aria-current={activePage === 'account' ? 'page' : undefined}
+            >
+              Konto
+            </button>
+
             <button
               type="button"
               className="module-link"
@@ -1808,6 +1860,57 @@ export default function App() {
           )}
 
           {/* Cover Letter */}
+          {activePage === 'account' && (
+            <>
+              <section className="welcome-section">
+                <div>
+                  <h1>Konto</h1>
+                  <p>Angemeldet als {user?.email}.</p>
+                </div>
+              </section>
+
+              <form className="card analyzer-form" onSubmit={handleDeleteAccount}>
+                <h2>Konto löschen</h2>
+                <p className="editor-hint">
+                  Löscht dein Konto und alle gespeicherten CV-Profile endgültig.
+                  Das lässt sich nicht rückgängig machen.
+                </p>
+
+                <label className="language-choice">
+                  <input
+                    type="checkbox"
+                    checked={deleteConfirmed}
+                    onChange={(e) => setDeleteConfirmed(e.target.checked)}
+                  />
+                  Ich möchte mein Konto und alle Profile löschen.
+                </label>
+
+                <label className="label" htmlFor="delete-password">
+                  Passwort zur Bestätigung
+                  <input
+                    id="delete-password"
+                    className="text-input"
+                    type="password"
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    maxLength={200}
+                  />
+                </label>
+
+                {deleteError && <p className="error" role="alert">{deleteError}</p>}
+
+                <button
+                  type="submit"
+                  className="primary-button danger-button"
+                  disabled={deleteLoading || !deleteConfirmed || !deletePassword}
+                >
+                  {deleteLoading ? 'Konto wird gelöscht …' : 'Konto endgültig löschen'}
+                </button>
+              </form>
+            </>
+          )}
+
           {activePage === 'cover-letter' && (
             <>
               <section className="welcome-section">

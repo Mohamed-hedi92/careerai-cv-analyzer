@@ -30,6 +30,12 @@ public class CvProfileService {
         this.jsonMapper = JsonMapper.builder().build();
     }
 
+    /**
+     * Largest profile JSON that a PUT may store. A real CV profile is a few
+     * kilobytes; the whole profile goes to the AI with every cover letter.
+     */
+    public static final int MAX_PROFILE_JSON_LENGTH = 50_000;
+
     @Transactional
     public CvProfile saveProfile(CvProfileDraft draft, String email) {
         AppUser owner = findOwner(email);
@@ -114,11 +120,18 @@ public class CvProfileService {
             );
 
             String updatedJson = jsonMapper.writeValueAsString(pendingDraft);
+            if (updatedJson.length() > MAX_PROFILE_JSON_LENGTH) {
+                throw new ProfileTooLargeException("Das Profil ist zu groß (max. "
+                        + String.format(java.util.Locale.GERMANY, "%,d", MAX_PROFILE_JSON_LENGTH)
+                        + " Zeichen). Kürze lange Texte.");
+            }
 
             existingProfile.setProfileData(updatedJson);
 
             return repository.save(existingProfile);
 
+        } catch (ProfileTooLargeException e) {
+            throw e;
         } catch (Exception e) {
             throw new IllegalStateException(
                     "Das CV-Profil konnte nicht aktualisiert werden.", e

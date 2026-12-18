@@ -11,6 +11,13 @@ public record RegisterRequest(
 
         @NotBlank(message = "Bitte gib ein Passwort ein.")
         @Size(max = 200, message = "Das Passwort ist zu lang.")
-        String password
+        String password,
+
+        /** Required only when the server sets app.registration.invite-code. */
+        @Size(max = 100, message = "Der Einladungscode ist zu lang.")
+        String inviteCode
 ) {
+    public RegisterRequest(String email, String password) {
+        this(email, password, null);
+    }
 }

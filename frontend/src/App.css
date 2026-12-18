@@ -1208,3 +1208,20 @@
 .pdf-error {
   margin-top: var(--space-md);
 }
+
+/* Destructive action: quiet outline in the error colour, not a second filled primary. */
+.danger-button {
+  background: var(--color-surface);
+  color: var(--color-error);
+  box-shadow:
+    inset 0 0 0 1px var(--color-error),
+    0 3px 0 var(--color-error-soft);
+}
+
+.danger-button:hover:not(:disabled) {
+  background: var(--color-error-soft);
+}
+
+.danger-button:active:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}

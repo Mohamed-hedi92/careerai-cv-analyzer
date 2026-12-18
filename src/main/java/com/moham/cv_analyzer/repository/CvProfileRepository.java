@@ -12,4 +12,7 @@ public interface CvProfileRepository extends JpaRepository<CvProfile, Long> {
 
     /** All profiles of one owner, newest first. */
     List<CvProfile> findByOwner_IdOrderByCreatedAtDescIdDesc(Long ownerId);
+
+    /** Deletes every profile of one owner (account deletion). */
+    long deleteByOwner_Id(Long ownerId);
 }

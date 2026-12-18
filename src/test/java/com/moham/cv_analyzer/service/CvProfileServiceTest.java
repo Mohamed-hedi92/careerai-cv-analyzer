@@ -133,6 +133,22 @@ class CvProfileServiceTest {
     }
 
     @Test
+    void updateProfileRejectsAProfileThatIsTooLarge() {
+        CvProfile existingProfile = new CvProfile("{}", owner);
+        when(repository.findByIdAndOwner_Id(1L, USER_ID)).thenReturn(Optional.of(existingProfile));
+        CvProfileDraft huge = new CvProfileDraft(draft.personalInfo(),
+                "x".repeat(CvProfileService.MAX_PROFILE_JSON_LENGTH), draft.skills(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), CvProfileDraft.ReviewStatus.PENDING);
+
+        ProfileTooLargeException e = assertThrows(ProfileTooLargeException.class,
+                () -> cvProfileService.updateProfile(1L, huge, EMAIL));
+
+        assertTrue(e.getMessage().startsWith("Das Profil ist zu groß"), e.getMessage());
+        verify(repository, never()).save(any());
+        assertEquals("{}", existingProfile.getProfileData());
+    }
+
+    @Test
     void confirmProfileShouldSetReviewStatusToConfirmed() throws Exception {
         tools.jackson.databind.json.JsonMapper mapper =
                 tools.jackson.databind.json.JsonMapper.builder().build();

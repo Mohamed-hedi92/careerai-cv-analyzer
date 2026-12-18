@@ -40,6 +40,7 @@ published on a port of its own.
 | `LLM_API_KEY` | API key of the AI provider |
 | `SESSION_COOKIE_SECURE` | `true` as soon as the app runs behind HTTPS |
 | `APP_ORIGIN` | Address users open, default `http://localhost:3000` |
+| `REGISTRATION_INVITE_CODE` | Closed beta: only people with this code can register. Empty: open registration |
 
 `.env` is in `.gitignore`; secrets never go into the repository or the images.
 
