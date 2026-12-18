@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { API_BASE_URL, apiFetch } from './api';
 import './Auth.css';
+import Privacy from './Privacy';
 
 const AUTH_API_URL = `${API_BASE_URL}/auth`;
 
@@ -9,6 +10,7 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
+  const [showPrivacy, setShowPrivacy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState(notice);
@@ -180,6 +182,18 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
             </>
           )}
         </div>
+
+        <div className="auth-switch">
+          <button
+            type="button"
+            onClick={() => setShowPrivacy((shown) => !shown)}
+            aria-expanded={showPrivacy}
+          >
+            {showPrivacy ? 'Datenschutz ausblenden' : 'Datenschutz'}
+          </button>
+        </div>
+
+        {showPrivacy && <Privacy />}
       </section>
     </main>
   );

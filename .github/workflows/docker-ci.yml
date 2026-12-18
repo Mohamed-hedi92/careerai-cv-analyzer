@@ -55,6 +55,22 @@ jobs:
           cat response.json; echo
           test "$status" = "201"
 
+      - name: Register through the tunnel path (https address, as Cloudflare sends it)
+        run: |
+          H='Host: beta-check.trycloudflare.com'
+          token=$(curl -fsS -c tunnel.txt -H "$H" -H 'X-Forwarded-Proto: https' \
+            http://localhost:3000/api/auth/csrf | jq -r .token)
+          status=$(curl -s -o response.json -w '%{http_code}' \
+            -b tunnel.txt -c tunnel.txt \
+            -H "$H" -H 'X-Forwarded-Proto: https' -H 'CF-Connecting-IP: 203.0.113.7' \
+            -H 'Origin: https://beta-check.trycloudflare.com' \
+            -H 'Content-Type: application/json' \
+            -H "X-CSRF-TOKEN: $token" \
+            -d '{"email":"tunnel-check@example.com","password":"ci-check-password-123"}' \
+            http://localhost:3000/api/auth/register)
+          cat response.json; echo
+          test "$status" = "201"
+
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color

@@ -40,3 +40,6 @@ build/
 # Local scratch files with application letters.
 anschreiben-test.txt
 
+
+### Database backups (personal data of testers) ###
+backups/
