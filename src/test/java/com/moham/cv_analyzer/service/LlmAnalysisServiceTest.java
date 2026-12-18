@@ -41,7 +41,7 @@ class LlmAnalysisServiceTest {
                  "gaps":[{"requirement":"Kafka","reason":"nicht erwähnt","status":"unclear"},{"reason":"ohne Anforderung"}]}
                 """);
 
-        AnalysisResult result = service.analyze("CV mit Java", "Java und Kafka");
+        AnalysisResult result = service.analyze("alice@example.com", "CV mit Java", "Java und Kafka");
 
         assertEquals(List.of(new AnalysisResult.MatchingSkill("Java", "ISO")), result.matchingSkills());
         assertEquals(List.of(new AnalysisResult.Gap("Kafka", "nicht erwähnt", AnalysisResult.GapStatus.UNCLEAR)),
@@ -63,24 +63,74 @@ class LlmAnalysisServiceTest {
     void reportsAnUnreadableAnswer() {
         answer("kein JSON");
 
-        assertThrows(LlmResponseException.class, () -> service.analyze("CV", "Anzeige"));
+        assertThrows(LlmResponseException.class, () -> service.analyze("alice@example.com", "CV", "Anzeige"));
     }
 
     @Test
     void reportsAnAnswerWithoutRequirements() {
         answer("{\"suggestions\":[{\"title\":\"Tipp\",\"detail\":\"x\"}]}");
 
-        assertThrows(LlmResponseException.class, () -> service.analyze("CV", "Anzeige"));
+        assertThrows(LlmResponseException.class, () -> service.analyze("alice@example.com", "CV", "Anzeige"));
     }
 
     @Test
     void sendsCvAndAdAsJsonRequestAndCachesTheResult() {
         answer("{\"matchingSkills\":[{\"skill\":\"Java\",\"evidence\":\"x\"}],\"gaps\":[]}");
 
-        AnalysisResult first = service.analyze("Mein CV", "Die Anzeige");
-        AnalysisResult second = service.analyze("  mein   cv ", "die anzeige");
+        AnalysisResult first = service.analyze("alice@example.com", "Mein CV", "Die Anzeige");
+        AnalysisResult second = service.analyze("alice@example.com", "  mein   cv ", "die anzeige");
 
         assertSame(first, second);
         verify(client, times(1)).complete(anyString(), contains("Mein CV"), eq(0.0), eq(4096), eq(true));
+    }
+
+    @Test
+    void cacheIsPerUser() {
+        answer("{\"matchingSkills\":[{\"skill\":\"Java\",\"evidence\":\"x\"}],\"gaps\":[]}");
+
+        service.analyze("alice@example.com", "Mein CV", "Die Anzeige");
+        service.analyze("bob@example.com", "Mein CV", "Die Anzeige");
+
+        verify(client, times(2)).complete(anyString(), anyString(), eq(0.0), eq(4096), eq(true));
+    }
+
+    @Test
+    void cachedResultExpiresAfterTheTtl() {
+        MutableClock clock = new MutableClock();
+        LlmAnalysisService timed = new LlmAnalysisService(client, 4096, clock);
+        answer("{\"matchingSkills\":[{\"skill\":\"Java\",\"evidence\":\"x\"}],\"gaps\":[]}");
+
+        timed.analyze("alice@example.com", "Mein CV", "Die Anzeige");
+        clock.advance(LlmAnalysisService.CACHE_TTL.minusSeconds(1));
+        timed.analyze("alice@example.com", "Mein CV", "Die Anzeige");
+        verify(client, times(1)).complete(anyString(), anyString(), eq(0.0), eq(4096), eq(true));
+
+        clock.advance(java.time.Duration.ofSeconds(2));
+        timed.analyze("alice@example.com", "Mein CV", "Die Anzeige");
+        verify(client, times(2)).complete(anyString(), anyString(), eq(0.0), eq(4096), eq(true));
+    }
+
+    /** A clock the test moves forward by hand. */
+    private static final class MutableClock extends java.time.Clock {
+        private java.time.Instant now = java.time.Instant.parse("2026-12-18T10:00:00Z");
+
+        void advance(java.time.Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return java.time.ZoneOffset.UTC;
+        }
+
+        @Override
+        public java.time.Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public java.time.Instant instant() {
+            return now;
+        }
     }
 }

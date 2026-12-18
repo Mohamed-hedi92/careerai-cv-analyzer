@@ -33,10 +33,11 @@ import java.util.UUID;
  *
  * <p>Both steps come right after the generation call. With a small
  * tokens-per-minute limit (Groq free tier) the provider then often answers
- * 429 with a short retry-after. In that case the step waits and tries
- * again, up to {@link #MAX_RETRIES} times and {@link #MAX_TOTAL_WAIT_SECONDS}
- * in total. A separate model ({@code llm.refine-model}) has its own limit
- * at Groq and avoids most waiting.
+ * 429. The step is then skipped, not retried: waiting would block the
+ * request thread for up to a minute. The letter is still returned; a
+ * skipped fact check adds a hint to check the text carefully. A separate
+ * model ({@code llm.refine-model}) has its own limit at Groq and avoids
+ * most of these skips.
  */
 @Component
 public class CoverLetterRefiner {
@@ -52,17 +53,6 @@ public class CoverLetterRefiner {
 
     /** ... and at most this much longer than the sentence it replaces. */
     static final int MAX_REPLACEMENT_GROWTH = 60;
-
-    /** Retries after a 429, and the total time we wait for them. */
-    static final int MAX_RETRIES = 2;
-    static final double MAX_TOTAL_WAIT_SECONDS = 60;
-
-    /** Waiting is replaceable so tests do not sleep. */
-    interface Sleeper {
-        void sleep(long millis) throws InterruptedException;
-    }
-
-    Sleeper sleeper = Thread::sleep;
 
     static final String REVISION_PROMPT = """
         You fix single sentences of a cover letter that was written from a
@@ -221,7 +211,7 @@ public class CoverLetterRefiner {
 
         String answer;
         try {
-            answer = completeWithRetries(REVISION_PROMPT, message, 0.2, revisionMaxTokens, true);
+            answer = call(REVISION_PROMPT, message, 0.2, revisionMaxTokens, true);
         } catch (RuntimeException e) {
             // Best effort: any failure (limit, network, 4xx, empty answer)
             // keeps the draft instead of failing the whole letter.
@@ -343,7 +333,7 @@ public class CoverLetterRefiner {
 
         String answer;
         try {
-            answer = completeWithRetries(FACT_CHECK_PROMPT, message, 0.0, factCheckMaxTokens, true);
+            answer = call(FACT_CHECK_PROMPT, message, 0.0, factCheckMaxTokens, true);
         } catch (RuntimeException e) {
             log.info("Cover letter fact check skipped: {}", e.getClass().getSimpleName());
             return new FactCheck(List.of(), false);
@@ -358,31 +348,6 @@ public class CoverLetterRefiner {
         }
 
         return new FactCheck(groundedQuotes(parsed, letter), true);
-    }
-
-    private String completeWithRetries(
-            String systemPrompt, String userMessage, double temperature, int maxTokens, boolean json
-    ) {
-        double waited = 0;
-        for (int attempt = 0; ; attempt++) {
-            try {
-                return call(systemPrompt, userMessage, temperature, maxTokens, json);
-            } catch (LlmAnalysisService.RateLimitException e) {
-                Double wait = e.retryAfterSeconds();
-                if (attempt >= MAX_RETRIES || wait == null || waited + wait > MAX_TOTAL_WAIT_SECONDS) {
-                    throw e;
-                }
-                log.info("AI limit reached; retry {} in {} s.", attempt + 1, wait);
-                try {
-                    // A little extra so the provider's window has really moved on.
-                    sleeper.sleep(Math.round(wait * 1000) + 500);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw e;
-                }
-                waited += wait;
-            }
-        }
     }
 
     private String call(String systemPrompt, String userMessage, double temperature, int maxTokens, boolean json) {

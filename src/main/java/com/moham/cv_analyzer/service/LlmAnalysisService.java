@@ -5,12 +5,15 @@ import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.model.AnalysisResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +27,13 @@ public class LlmAnalysisService {
     private static final Logger log = LoggerFactory.getLogger(LlmAnalysisService.class);
 
     private static final int MAX_CACHE_SIZE = 200;
+
+    /**
+     * How long a result stays cached. The cache holds CV content, so it is
+     * kept per user and only briefly: long enough for a double click or a
+     * reload, not as a second store of personal data.
+     */
+    static final Duration CACHE_TTL = Duration.ofMinutes(30);
 
     private static final String SYSTEM_PROMPT = """
             You are a CV analysis assistant. Compare the user's CV with the provided job advertisement.
@@ -60,12 +70,21 @@ public class LlmAnalysisService {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final int maxCompletionTokens;
 
-    private final Map<String, AnalysisResult> cache = new ConcurrentHashMap<>();
+    private record CacheEntry(AnalysisResult result, long expiresAtMillis) {}
 
+    private final Map<String, CacheEntry> cache = new ConcurrentHashMap<>();
+    private final Clock clock;
+
+    @Autowired
     public LlmAnalysisService(LlmChatClient llmChatClient,
                               @Value("${llm.max-completion-tokens.analysis:4096}") int maxCompletionTokens) {
+        this(llmChatClient, maxCompletionTokens, Clock.systemUTC());
+    }
+
+    LlmAnalysisService(LlmChatClient llmChatClient, int maxCompletionTokens, Clock clock) {
         this.llmChatClient = llmChatClient;
         this.maxCompletionTokens = maxCompletionTokens;
+        this.clock = clock;
     }
 
     /**
@@ -81,16 +100,25 @@ public class LlmAnalysisService {
         record Suggestion(String title, String detail) {}
     }
 
-    public AnalysisResult analyze(String cvText, String jobAd) {
+    /**
+     * @param userKey the user the result belongs to; results are never
+     *                shared between users, even for the same CV and ad
+     */
+    public AnalysisResult analyze(String userKey, String cvText, String jobAd) {
+        Objects.requireNonNull(userKey, "userKey");
         String truncatedCv = truncate(cvText, 15000);
         String truncatedJobAd = truncate(jobAd, 8000);
-        String cacheKey = buildCacheKey(normalizeForCache(truncatedCv),
+        String cacheKey = buildCacheKey(userKey, normalizeForCache(truncatedCv),
                 normalizeForCache(truncatedJobAd));
 
-        AnalysisResult cached = cache.get(cacheKey);
+        long now = clock.millis();
+        CacheEntry cached = cache.get(cacheKey);
         if (cached != null) {
-            log.info("Cache hit – returning stored result");
-            return cached;
+            if (cached.expiresAtMillis() > now) {
+                log.info("Cache hit – returning stored result");
+                return cached.result();
+            }
+            cache.remove(cacheKey, cached);
         }
 
         LlmAnalysis llm = callLlm(truncatedCv, truncatedJobAd);
@@ -117,10 +145,13 @@ public class LlmAnalysisService {
                 isBlank(llm.disclaimer()) ? DEFAULT_DISCLAIMER : llm.disclaimer());
 
         if (cache.size() >= MAX_CACHE_SIZE) {
+            cache.values().removeIf(entry -> entry.expiresAtMillis() <= now);
+        }
+        if (cache.size() >= MAX_CACHE_SIZE) {
             log.info("Cache full ({} entries) – clearing cache", MAX_CACHE_SIZE);
             cache.clear();
         }
-        cache.put(cacheKey, result);
+        cache.put(cacheKey, new CacheEntry(result, now + CACHE_TTL.toMillis()));
         return result;
     }
 
@@ -186,10 +217,11 @@ public class LlmAnalysisService {
     }
 
     /** SHA-256-Hash der normalisierten Eingaben als kompakter Cache-Key. */
-    private String buildCacheKey(String cvText, String jobAd) {
+    private String buildCacheKey(String userKey, String cvText, String jobAd) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest((cvText + "\u0000" + jobAd).getBytes(StandardCharsets.UTF_8));
+            byte[] hash = digest.digest(
+                    (userKey + "\u0000" + cvText + "\u0000" + jobAd).getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash);
         } catch (Exception e) {
             throw new IllegalStateException("Could not build cache key", e);

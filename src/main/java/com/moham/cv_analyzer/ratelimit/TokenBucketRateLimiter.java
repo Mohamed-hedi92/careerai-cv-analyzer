@@ -4,18 +4,24 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * In-memory token bucket per key (user or client IP).
  *
- * <p>Each key starts with {@code capacity} tokens. One request consumes one
- * token. Tokens refill continuously, {@code capacity} per {@code refillPeriod}.
+ * <p>Each key starts with {@code capacity} tokens. A request consumes one
+ * token, or more if it is expensive ({@link #tryConsume(String, int)}). Tokens refill continuously, {@code capacity} per {@code refillPeriod}.
  * When a key has no token left, the request is rejected and the caller gets
  * the number of seconds until the next token is available.
  *
  * <p>State lives in this JVM only. That fits a single instance. Several
  * instances behind a load balancer would each count separately; a shared
  * store (e.g. Redis) is needed then.
+ *
+ * <p>Memory is bounded: at most {@code maxTrackedKeys} keys are kept. When
+ * the map is full, fully refilled buckets are dropped (at most once per
+ * second). If it is still full, a new key is rejected until space frees up.
+ * That fails closed: a flood of new users or IPs cannot grow the map.
  */
 public class TokenBucketRateLimiter {
 
@@ -46,6 +52,11 @@ public class TokenBucketRateLimiter {
     private final Clock clock;
     private final int maxTrackedKeys;
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private final AtomicLong lastEvictionMillis = new AtomicLong(Long.MIN_VALUE);
+
+    /** How long a new key waits when the map is full. */
+    static final long FULL_RETRY_AFTER_SECONDS = 60;
+    private static final long EVICTION_INTERVAL_MILLIS = 1000;
 
     public TokenBucketRateLimiter(int capacity, Duration refillPeriod, Clock clock, int maxTrackedKeys) {
         if (capacity < 1) {
@@ -64,19 +75,37 @@ public class TokenBucketRateLimiter {
     }
 
     public Decision tryConsume(String key) {
-        long now = clock.millis();
-        if (buckets.size() >= maxTrackedKeys) {
-            evictFullBuckets(now);
-        }
+        return tryConsume(key, 1);
+    }
 
-        Bucket bucket = buckets.computeIfAbsent(key, ignored -> new Bucket(capacity, now));
+    /**
+     * Consumes {@code cost} tokens at once. A cost above the capacity is
+     * treated as the capacity, otherwise the request could never pass.
+     */
+    public Decision tryConsume(String key, int cost) {
+        if (cost < 1) {
+            throw new IllegalArgumentException("cost must be at least 1");
+        }
+        double needed = Math.min(cost, capacity);
+        long now = clock.millis();
+
+        Bucket bucket = buckets.get(key);
+        if (bucket == null) {
+            if (buckets.size() >= maxTrackedKeys) {
+                evictFullBucketsAtMostOncePerInterval(now);
+                if (buckets.size() >= maxTrackedKeys) {
+                    return Decision.reject(FULL_RETRY_AFTER_SECONDS);
+                }
+            }
+            bucket = buckets.computeIfAbsent(key, ignored -> new Bucket(capacity, now));
+        }
         synchronized (bucket) {
             refill(bucket, now);
-            if (bucket.tokens >= 1.0) {
-                bucket.tokens -= 1.0;
+            if (bucket.tokens >= needed) {
+                bucket.tokens -= needed;
                 return Decision.allow();
             }
-            double missingTokens = 1.0 - bucket.tokens;
+            double missingTokens = needed - bucket.tokens;
             long waitMillis = (long) Math.ceil(missingTokens / tokensPerMilli);
             long waitSeconds = Math.max(1, (long) Math.ceil(waitMillis / 1000.0));
             return Decision.reject(waitSeconds);
@@ -92,6 +121,16 @@ public class TokenBucketRateLimiter {
         if (elapsed > 0) {
             bucket.tokens = Math.min(capacity, bucket.tokens + elapsed * tokensPerMilli);
             bucket.lastRefillMillis = now;
+        }
+    }
+
+    private void evictFullBucketsAtMostOncePerInterval(long now) {
+        long last = lastEvictionMillis.get();
+        if (last != Long.MIN_VALUE && now - last < EVICTION_INTERVAL_MILLIS) {
+            return;
+        }
+        if (lastEvictionMillis.compareAndSet(last, now)) {
+            evictFullBuckets(now);
         }
     }
 
