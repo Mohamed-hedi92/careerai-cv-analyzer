@@ -42,10 +42,13 @@ public class TokenBucketRateLimiter {
     private static final class Bucket {
         private double tokens;
         private long lastRefillMillis;
+        /** Last request for this key; eviction refills buckets, so it cannot use lastRefillMillis. */
+        private long lastUsedMillis;
 
         private Bucket(double tokens, long lastRefillMillis) {
             this.tokens = tokens;
             this.lastRefillMillis = lastRefillMillis;
+            this.lastUsedMillis = lastRefillMillis;
         }
     }
 
@@ -101,6 +104,7 @@ public class TokenBucketRateLimiter {
         }
         synchronized (bucket) {
             refill(bucket, now);
+            bucket.lastUsedMillis = now;
             if (bucket.tokens >= needed) {
                 bucket.tokens -= needed;
                 return Decision.allow();
@@ -136,7 +140,7 @@ public class TokenBucketRateLimiter {
         for (Map.Entry<String, Bucket> entry : buckets.entrySet()) {
             long used;
             synchronized (entry.getValue()) {
-                used = entry.getValue().lastRefillMillis;
+                used = entry.getValue().lastUsedMillis;
             }
             if (used < oldest) {
                 oldest = used;
