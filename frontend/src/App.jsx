@@ -91,6 +91,30 @@ async function readErrorMessage(response, fallback) {
   }
 }
 
+function defaultSubject(language, jobTitle) {
+  const title = (jobTitle || '').trim();
+  if (language === 'en') {
+    return title ? `Application for the position of ${title}` : 'Application';
+  }
+  return title ? `Bewerbung als ${title}` : 'Bewerbung';
+}
+
+/** "12345 Bonn, Deutschland" -> "Bonn": the town for "Bonn, 18.12.2026". */
+function placeFromLocation(location) {
+  const first = (location || '').split(',')[0].trim();
+  return first.replace(/^\d{4,5}\s+/, '');
+}
+
+function pdfFileName(company) {
+  const slug = (company || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return slug ? `Anschreiben-${slug}.pdf` : 'Anschreiben.pdf';
+}
+
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
 
@@ -136,6 +160,12 @@ export default function App() {
   const [coverCopied, setCoverCopied] = useState(false);
   const [coverWarnings, setCoverWarnings] = useState([]);
   const [coverCorrections, setCoverCorrections] = useState([]);
+  const [coverJobTitle, setCoverJobTitle] = useState('');
+  const [coverCompany, setCoverCompany] = useState('');
+  const [coverSubject, setCoverSubject] = useState('');
+  const [coverPlace, setCoverPlace] = useState('');
+  const [coverPdfLoading, setCoverPdfLoading] = useState(false);
+  const [coverPdfError, setCoverPdfError] = useState('');
   // Erkannte Anforderungen gelten nur für genau den Anzeigentext,
   // aus dem sie stammen (coverRequirementsAd).
   const [coverRequirements, setCoverRequirements] = useState(null);
@@ -636,6 +666,8 @@ export default function App() {
 
     setCoverJobAd(jobAdvertisement);
     setCoverRequirements(reqResult?.requirements || []);
+    setCoverJobTitle(reqResult?.jobTitle || '');
+    setCoverCompany(reqResult?.company || '');
     setCoverRequirementsAd(jobAdvertisement);
     setCoverLetter('');
     setCoverWarnings([]);
@@ -660,6 +692,8 @@ export default function App() {
     try {
       const data = await requestRequirements(jobAdvertisement);
       setCoverRequirements(data.requirements || []);
+      setCoverJobTitle(data.jobTitle || '');
+      setCoverCompany(data.company || '');
       setCoverRequirementsAd(jobAdvertisement);
     } catch (err) {
       setCoverError(err.message || 'Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal.');
@@ -756,12 +790,56 @@ export default function App() {
       setCoverLetter(data.coverLetter || '');
       setCoverWarnings(Array.isArray(data.warnings) ? data.warnings : []);
       setCoverCorrections(Array.isArray(data.corrections) ? data.corrections : []);
+      setCoverPdfError('');
+      setCoverSubject(defaultSubject(coverLanguage, coverJobTitle));
+      setCoverPlace(placeFromLocation(profileData?.personalInfo?.location));
     } catch (err) {
       setCoverError(
         err.message || 'Das Anschreiben konnte nicht erstellt werden. Die Ursache ist unklar. Versuche es in einer Minute noch einmal.'
       );
     } finally {
       setCoverLoading(false);
+    }
+  }
+
+  async function downloadCoverLetterPdf() {
+    setCoverPdfError('');
+    setCoverPdfLoading(true);
+
+    try {
+      const res = await apiFetch(`${COVER_LETTER_API_URL}/pdf`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          cvProfileId: profileId,
+          letter: coverLetter,
+          subject: coverSubject.trim(),
+          place: coverPlace.trim(),
+          language: coverLanguage,
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(
+          await readErrorMessage(res, 'Das PDF konnte nicht erstellt werden. Versuche es noch einmal.')
+        );
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = pdfFileName(coverCompany);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setCoverPdfError(err.message || 'Das PDF konnte nicht erstellt werden. Versuche es noch einmal.');
+    } finally {
+      setCoverPdfLoading(false);
     }
   }
 
@@ -1926,6 +2004,52 @@ export default function App() {
                       }}
                       aria-label="Erstelltes Anschreiben"
                     />
+
+                    <div className="pdf-export">
+                      <h3>Als PDF speichern</h3>
+                      <p className="cover-requirements-hint">
+                        Oben stehen dein Name und deine Kontaktdaten aus dem
+                        Profil, darunter der Betreff, am Ende Ort und Datum.
+                        Änderungen im Textfeld kommen mit ins PDF.
+                      </p>
+
+                      <div className="editor-grid">
+                        <label className="label editor-field half">
+                          Betreff
+                          <input
+                            className="text-input"
+                            type="text"
+                            maxLength={200}
+                            value={coverSubject}
+                            onChange={(e) => setCoverSubject(e.target.value)}
+                          />
+                        </label>
+
+                        <label className="label editor-field half">
+                          Ort
+                          <input
+                            className="text-input"
+                            type="text"
+                            maxLength={100}
+                            value={coverPlace}
+                            onChange={(e) => setCoverPlace(e.target.value)}
+                          />
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={downloadCoverLetterPdf}
+                        disabled={coverPdfLoading || !coverLetter.trim()}
+                      >
+                        {coverPdfLoading ? 'PDF wird erstellt …' : 'PDF herunterladen'}
+                      </button>
+
+                      {coverPdfError && (
+                        <p className="error pdf-error" role="alert">{coverPdfError}</p>
+                      )}
+                    </div>
                   </div>
 
                   {coverCorrections.length > 0 && (
@@ -1982,8 +2106,9 @@ export default function App() {
 
                       <p>
                         Der Text ist ein KI-Entwurf auf Basis deines Profils.
-                        Lies ihn vollständig, passe ihn an und ergänze
-                        Empfänger und Datum selbst.
+                        Lies ihn vollständig und passe ihn an. Kennst du
+                        eine Ansprechperson, ersetze die Anrede. Datum und
+                        Kontaktdaten setzt das PDF selbst.
                       </p>
                     </div>
                   </div>

@@ -164,9 +164,12 @@ public class CoverLetterService {
 
         PERSONAL DETAILS:
 
-        - Include personal contact details only if they are available
-          in the confirmed CV profile.
-        - Do not invent or modify names, email addresses or phone numbers.
+        - Do not write a letter head or contact block: no address, phone
+          number, email address, date or subject line, neither at the top
+          nor below the signature. The app adds them from the profile.
+        - Start with the salutation. End with the closing formula and the
+          candidate's full name from the CV profile.
+        - Do not invent or modify names.
         - Do not invent a company address or contact person.
         - If no recipient is known, use "Sehr geehrte Damen und Herren,"
           or another appropriate neutral salutation.
