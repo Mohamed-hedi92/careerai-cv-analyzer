@@ -7,6 +7,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -46,6 +47,55 @@ class CoverLetterPdfServiceTest {
         try (PDDocument document = Loader.loadPDF(service.render(INFO, "Betreff", "Bonn", DATE, "de", letter))) {
             assertTrue(document.getNumberOfPages() >= 2);
         }
+    }
+
+    @Test
+    void closingNeverEndsUpAloneOnTheNextPage() throws Exception {
+        // Vary the length so the end of the letter hits the page boundary
+        // at every possible line.
+        for (int extraWords = 0; extraWords <= 120; extraWords += 6) {
+            String filler = "Ich habe Java Spring Boot und PostgreSQL eingesetzt. ".repeat(9);
+            String letter = "Sehr geehrte Damen und Herren,\n\n"
+                    + (filler + "\n\n").repeat(3)
+                    + "Projekt ".repeat(extraWords) + "\n\n"
+                    + "Ich freue mich auf ein persönliches Gespräch.\n\n"
+                    + "Mit freundlichen Grüßen\nMax Muster";
+
+            try (PDDocument document = Loader.loadPDF(
+                    service.render(INFO, "Bewerbung", "Bonn", DATE, "de", letter))) {
+                int closingPage = pageContaining(document, "Mit freundlichen Grüßen");
+                assertEquals(closingPage, pageContaining(document, "Ich freue mich auf ein persönliches Gespräch."),
+                        "extra words: " + extraWords);
+                assertEquals(closingPage, pageContaining(document, "Bonn, 18.12.2026"),
+                        "extra words: " + extraWords);
+            }
+        }
+    }
+
+    @Test
+    void splitsTheLetterIntoParagraphsAndFindsTheClosing() {
+        List<CoverLetterPdfService.Paragraph> paragraphs = CoverLetterPdfService.paragraphs(
+                "Sehr geehrte Damen und Herren,\n\nErster Absatz.\nZweite Zeile.\n\n\nLetzter Absatz.\n\n"
+                        + "Mit freundlichen Grüßen\nMax Muster");
+
+        assertEquals(4, paragraphs.size());
+        assertEquals(List.of("Erster Absatz.", "Zweite Zeile."), paragraphs.get(1).lines());
+        assertEquals(2, paragraphs.get(2).blankLinesBefore());
+        assertEquals(2, CoverLetterPdfService.tailStart(paragraphs));
+        assertEquals(0, CoverLetterPdfService.tailStart(
+                CoverLetterPdfService.paragraphs("Nur ein Absatz ohne Grußformel.")));
+    }
+
+    private static int pageContaining(PDDocument document, String text) throws Exception {
+        PDFTextStripper stripper = new PDFTextStripper();
+        for (int page = 1; page <= document.getNumberOfPages(); page++) {
+            stripper.setStartPage(page);
+            stripper.setEndPage(page);
+            if (stripper.getText(document).contains(text)) {
+                return page;
+            }
+        }
+        return -1;
     }
 
     @Test
