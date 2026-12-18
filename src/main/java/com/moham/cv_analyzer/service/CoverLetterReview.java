@@ -64,7 +64,13 @@ public final class CoverLetterReview {
             "entspricht genau den anforderungen", "entsprechen genau den anforderungen",
             "passt unmittelbar zu", "passt genau zu", "passt perfekt zu", "passen perfekt zu",
             "passt gut zu", "passen gut zu", "passen genau zu",
-            "befähigt mich", "befähigen mich");
+            "befähigt mich", "befähigen mich",
+            "entspricht genau meinem", "entspricht meinem",
+            // Self-praise without evidence.
+            "und bin überzeugt", "bin davon überzeugt", "bin fest überzeugt",
+            "schnelle auffassungsgabe", "schnellen auffassungsgabe",
+            "diese erfahrungen zeigen", "diese erfahrung zeigt",
+            "untermauern mein", "untermauert mein");
 
     /** "40 %", "40%", "40 Prozent", "12,5 percent" */
     private static final Pattern PERCENTAGE = Pattern.compile(
@@ -286,6 +292,53 @@ public final class CoverLetterReview {
             }
         }
         return found;
+    }
+
+    /** A phrase this long that appears twice is a repetition, not a coincidence. */
+    static final int MIN_REPEATED_WORDS = 6;
+
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\d][\\p{L}\\d+#/-]*");
+
+    /**
+     * Phrases of at least {@link #MIN_REPEATED_WORDS} words that appear
+     * twice in the letter, e.g. the same "RESTful Microservices mit Java und
+     * Spring Boot im Enterprise-Umfeld" in the opening and in the next
+     * paragraph. Returns the second occurrence as written, longest match.
+     */
+    public static List<String> findRepeatedPhrases(String letter) {
+        if (letter == null || letter.isBlank()) {
+            return List.of();
+        }
+        List<String> words = new ArrayList<>();
+        List<int[]> spans = new ArrayList<>();
+        Matcher matcher = WORD.matcher(letter);
+        while (matcher.find()) {
+            words.add(matcher.group().toLowerCase(Locale.ROOT));
+            spans.add(new int[] {matcher.start(), matcher.end()});
+        }
+
+        java.util.Map<String, Integer> firstAt = new java.util.HashMap<>();
+        List<String> found = new ArrayList<>();
+        int coveredUntil = -1;
+        for (int i = 0; i + MIN_REPEATED_WORDS <= words.size(); i++) {
+            String key = String.join(" ", words.subList(i, i + MIN_REPEATED_WORDS));
+            Integer first = firstAt.putIfAbsent(key, i);
+            if (first == null || i - first < MIN_REPEATED_WORDS || i <= coveredUntil) {
+                continue;
+            }
+            int length = MIN_REPEATED_WORDS;
+            while (i + length < words.size() && first + length < i
+                    && words.get(first + length).equals(words.get(i + length))) {
+                length++;
+            }
+            found.add(letter.substring(spans.get(i)[0], spans.get(i + length - 1)[1]));
+            coveredUntil = i + length - 1;
+        }
+        return List.copyOf(found);
+    }
+
+    public static String repeatedPhraseWarning(String phrase) {
+        return "„" + phrase + "“ steht zweimal im Brief. Einmal reicht.";
     }
 
     private static int countUppercase(String word) {

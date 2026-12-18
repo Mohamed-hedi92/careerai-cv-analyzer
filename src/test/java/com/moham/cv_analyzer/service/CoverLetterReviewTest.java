@@ -162,10 +162,49 @@ class CoverLetterReviewTest {
                         new CoverLetterReview.Issue("Workshops", CoverLetterReview.IssueKind.ACTIVITY),
                         new CoverLetterReview.Issue("Rufbereitschaften", CoverLetterReview.IssueKind.COMMITMENT),
                         new CoverLetterReview.Issue("Ich bin überzeugt", CoverLetterReview.IssueKind.PHRASE),
-                        new CoverLetterReview.Issue("nahtlos", CoverLetterReview.IssueKind.PHRASE)
+                        new CoverLetterReview.Issue("nahtlos", CoverLetterReview.IssueKind.PHRASE),
+                        new CoverLetterReview.Issue("und bin überzeugt", CoverLetterReview.IssueKind.PHRASE)
                 ),
                 issues
         );
+    }
+
+    @Test
+    void flagsSelfPraiseWithoutEvidence() {
+        List<String> warnings = CoverLetterReview.findUnsupportedClaims(
+                "Das entspricht genau meinem beruflichen Schwerpunkt. Zwar fehlt mir Steuer-Erfahrung, "
+                        + "doch ich habe Projekte gemacht und bin überzeugt, dass meine schnelle "
+                        + "Auffassungsgabe hilft. Diese Erfahrungen zeigen das.",
+                PROFILE,
+                AD
+        );
+
+        for (String phrase : List.of("entspricht genau meinem", "und bin überzeugt",
+                "schnelle Auffassungsgabe", "Diese Erfahrungen zeigen")) {
+            assertTrue(warnings.stream().anyMatch(w -> w.startsWith("„" + phrase + "“ klingt nach Floskel")),
+                    phrase + " in " + warnings);
+        }
+    }
+
+    @Test
+    void findsAPhraseRepeatedInTheNextParagraph() {
+        String letter = "die Aufgabe reizt mich, weil ich RESTful Microservices mit Java und Spring Boot "
+                + "im Enterprise-Umfeld entwickelt habe.\n\nBei der ISO Public Services GmbH war ich an "
+                + "RESTful Microservices mit Java und Spring Boot im Enterprise-Umfeld beteiligt.";
+
+        assertEquals(List.of("RESTful Microservices mit Java und Spring Boot im Enterprise-Umfeld"),
+                CoverLetterReview.findRepeatedPhrases(letter));
+        assertEquals("„RESTful Microservices mit Java und Spring Boot im Enterprise-Umfeld“ steht zweimal "
+                        + "im Brief. Einmal reicht.",
+                CoverLetterReview.repeatedPhraseWarning(
+                        "RESTful Microservices mit Java und Spring Boot im Enterprise-Umfeld"));
+    }
+
+    @Test
+    void shortOrDifferentPhrasesAreNotRepetitions() {
+        assertEquals(List.of(), CoverLetterReview.findRepeatedPhrases(
+                "Ich arbeite mit Java und Spring Boot. Später kam Java und Kotlin dazu. "
+                        + "Mit freundlichen Grüßen. Mit freundlichen Grüßen."));
     }
 
     @Test
