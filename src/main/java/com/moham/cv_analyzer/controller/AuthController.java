@@ -10,6 +10,8 @@ import com.moham.cv_analyzer.service.UserService;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import com.moham.cv_analyzer.ratelimit.LoginAttemptGuard;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -34,13 +36,16 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
+    private final LoginAttemptGuard loginAttemptGuard;
 
     public AuthController(
             UserService userService,
             AuthenticationManager authenticationManager,
             SecurityContextRepository securityContextRepository,
-            SessionAuthenticationStrategy sessionAuthenticationStrategy
+            SessionAuthenticationStrategy sessionAuthenticationStrategy,
+            LoginAttemptGuard loginAttemptGuard
     ) {
+        this.loginAttemptGuard = loginAttemptGuard;
         this.userService = userService;
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
@@ -73,11 +78,21 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
+        String email = request.email().trim().toLowerCase();
+        long waitSeconds = loginAttemptGuard.secondsUntilAllowed(email);
+        if (waitSeconds > 0) {
+            return ResponseEntity
+                    .status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(waitSeconds))
+                    .body(Map.of("error", "Zu viele fehlgeschlagene Anmeldungen für dieses Konto. "
+                            + "Bitte versuche es in " + waitSeconds + " Sekunden erneut."));
+        }
+
         try {
             Authentication authentication =
                     authenticationManager.authenticate(
                             new UsernamePasswordAuthenticationToken(
-                                    request.email().trim().toLowerCase(),
+                                    email,
                                     request.password()
                             )
                     );
@@ -110,6 +125,7 @@ public class AuthController {
 
         } catch (AuthenticationException exception) {
             SecurityContextHolder.clearContext();
+            loginAttemptGuard.recordFailure(email);
 
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
