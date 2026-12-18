@@ -197,8 +197,47 @@ public class CoverLetterPdfService {
         return value == null || value.isBlank() ? null : value.strip();
     }
 
+    /**
+     * Characters the AI likes to write that Helvetica cannot draw, mapped to
+     * ones it can: special hyphens and spaces. (A number and its "%" or "€"
+     * stay on one line; see {@link #words}.)
+     */
+    static String normalize(String text) {
+        String normalized = text
+                .replace('\u2010', '-')
+                .replace('\u2011', '-')
+                .replace('\u2012', '\u2013')
+                .replace('\u2212', '-')
+                .replace("\u200B", "")
+                .replace("\u00AD", "")
+                .replaceAll("[\u00A0\u2007\u2009\u200A\u202F]", " ");
+        return normalized;
+    }
+
+    /**
+     * The words of a line, split at spaces. A "%" or "€" after a number stays
+     * with the number ("60 %" is one word), so the unit never starts a line.
+     */
+    static List<String> words(String text) {
+        List<String> words = new ArrayList<>();
+        for (String word : text.split(" +")) {
+            if (word.isEmpty()) {
+                continue;
+            }
+            int last = words.size() - 1;
+            if (last >= 0 && (word.charAt(0) == '%' || word.charAt(0) == '€')
+                    && Character.isDigit(words.get(last).charAt(words.get(last).length() - 1))) {
+                words.set(last, words.get(last) + " " + word);
+            } else {
+                words.add(word);
+            }
+        }
+        return words;
+    }
+
     /** Replaces every character the font cannot draw with "?". */
     static String drawable(String text, PDFont font) {
+        text = normalize(text);
         StringBuilder out = new StringBuilder(text.length());
         text.codePoints().forEach(codePoint -> {
             String character = new String(Character.toChars(codePoint));
@@ -295,7 +334,7 @@ public class CoverLetterPdfService {
         private List<String> wrap(String text, PDFont font, float size) throws IOException {
             List<String> lines = new ArrayList<>();
             StringBuilder current = new StringBuilder();
-            for (String word : text.split(" +")) {
+            for (String word : words(text)) {
                 String candidate = current.isEmpty() ? word : current + " " + word;
                 if (textWidth(candidate, font, size) <= width) {
                     current.setLength(0);

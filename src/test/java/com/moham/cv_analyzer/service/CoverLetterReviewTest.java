@@ -134,7 +134,8 @@ class CoverLetterReviewTest {
     void flagsClaimsOfFitWithoutContent() {
         List<String> warnings = CoverLetterReview.findUnsupportedClaims(
                 "Diese Erfahrungen entsprechen den Anforderungen an die Entwicklung Ihrer Suite. "
-                        + "Das befähigt mich, Querschnittsaufgaben zu übernehmen.",
+                        + "Das befähigt mich, Querschnittsaufgaben zu übernehmen. "
+                        + "Meine Arbeitsweise passt gut zu Ihrem Team.",
                 PROFILE,
                 AD
         );
@@ -143,6 +144,8 @@ class CoverLetterReviewTest {
                 w -> w.startsWith("„entsprechen den Anforderungen“ klingt nach Floskel")), warnings.toString());
         assertTrue(warnings.stream().anyMatch(
                 w -> w.startsWith("„befähigt mich“ klingt nach Floskel")), warnings.toString());
+        assertTrue(warnings.stream().anyMatch(
+                w -> w.startsWith("„passt gut zu“ klingt nach Floskel")), warnings.toString());
     }
 
     @Test

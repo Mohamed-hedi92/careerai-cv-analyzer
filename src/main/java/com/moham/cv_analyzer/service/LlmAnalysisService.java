@@ -46,6 +46,10 @@ public class LlmAnalysisService {
             to claim skills, tools, or experience they do not have. If a requirement
             is missing, suggest truthful ways to address it (learning, projects,
             certifications, or reframing genuinely related experience).
+            When a suggestion asks the user to describe experience in more detail,
+            do not name example methods, tools or activities the CV does not mention
+            (no "e.g. Scrum, pair programming"), and state that it applies only if it
+            is true (in German: "nur wenn es zutrifft").
             For each gap, set "status" to exactly one of: "NOT_DOCUMENTED" (the CV does not
             mention it at all) or "UNCLEAR" (the CV hints at it but does not clearly prove it).
             Never use "CONFIRMED_MISSING", because the CV alone cannot prove that a
@@ -58,13 +62,12 @@ public class LlmAnalysisService {
               "matchingSkills": [ { "skill": "string", "evidence": "short reference from the CV" } ],
               "gaps": [ { "requirement": "string", "reason": "why it is missing or unclear",
                           "status": "NOT_DOCUMENTED or UNCLEAR" } ],
-              "suggestions": [ { "title": "string", "detail": "concrete, actionable suggestion" } ],
-              "disclaimer": "one sentence: the score is an estimate, not a hiring probability"
+              "suggestions": [ { "title": "string", "detail": "concrete, actionable suggestion" } ]
             }
             """;
 
     static final String DEFAULT_DISCLAIMER =
-            "Der Score ist eine Schätzung, keine Einstellungswahrscheinlichkeit.";
+            "Der Wert ist eine Schätzung, keine Einstellungswahrscheinlichkeit.";
 
     private final LlmChatClient llmChatClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
@@ -142,7 +145,8 @@ public class LlmAnalysisService {
                 matched,
                 gaps,
                 suggestions,
-                isBlank(llm.disclaimer()) ? DEFAULT_DISCLAIMER : llm.disclaimer());
+                // Fixed text: the model echoed the schema description in English.
+                DEFAULT_DISCLAIMER);
 
         if (cache.size() >= MAX_CACHE_SIZE) {
             cache.values().removeIf(entry -> entry.expiresAtMillis() <= now);

@@ -63,6 +63,7 @@ public final class CoverLetterReview {
             "entspricht den anforderungen", "entsprechen den anforderungen",
             "entspricht genau den anforderungen", "entsprechen genau den anforderungen",
             "passt unmittelbar zu", "passt genau zu", "passt perfekt zu", "passen perfekt zu",
+            "passt gut zu", "passen gut zu", "passen genau zu",
             "befähigt mich", "befähigen mich");
 
     /** "40 %", "40%", "40 Prozent", "12,5 percent" */

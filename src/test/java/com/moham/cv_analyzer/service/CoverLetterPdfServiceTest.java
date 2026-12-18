@@ -99,6 +99,23 @@ class CoverLetterPdfServiceTest {
     }
 
     @Test
+    void specialHyphensAndSpacesFromTheAiAreDrawnNormally() throws Exception {
+        String letter = "3+\u00A0Jahre Java\u2011Entwicklung, Wartung \u2212 Kosten, 40\u202F% schneller.";
+
+        try (PDDocument document = Loader.loadPDF(service.render(INFO, "Betreff", "Bonn", DATE, "de", letter))) {
+            String text = new PDFTextStripper().getText(document);
+            assertTrue(text.contains("3+ Jahre Java-Entwicklung, Wartung - Kosten, 40 % schneller."), text);
+        }
+    }
+
+    @Test
+    void aPercentSignStaysWithItsNumber() {
+        assertEquals(List.of("um", "60 %", "verkürzt"), CoverLetterPdfService.words("um 60 % verkürzt"));
+        assertEquals(List.of("kostet", "5 €"), CoverLetterPdfService.words("kostet 5 €"));
+        assertEquals(List.of("Rabatt", "%"), CoverLetterPdfService.words("Rabatt %"));
+    }
+
+    @Test
     void charactersOutsideTheFontDoNotFailTheExport() throws Exception {
         byte[] pdf = service.render(INFO, "Betreff 😀", "Bonn", DATE, "de", "Gruß 😀 und Łódź");
 
