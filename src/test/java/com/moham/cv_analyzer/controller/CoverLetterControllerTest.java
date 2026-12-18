@@ -5,7 +5,10 @@ import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import java.util.NoSuchElementException;
 import com.moham.cv_analyzer.requirements.JobRequirement;
+import com.moham.cv_analyzer.model.CvProfileDraft;
+import com.moham.cv_analyzer.service.CoverLetterPdfService;
 import com.moham.cv_analyzer.service.CoverLetterService;
+import com.moham.cv_analyzer.service.CvProfileService;
 import com.moham.cv_analyzer.service.CvProfileNotConfirmedException;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
 
@@ -45,6 +48,12 @@ class CoverLetterControllerTest {
 
     @MockitoBean
     private CoverLetterService coverLetterService;
+
+    @MockitoBean
+    private CvProfileService cvProfileService;
+
+    @MockitoBean
+    private CoverLetterPdfService pdfService;
 
     @TestConfiguration
     static class AuthenticationPrincipalTestConfig {
@@ -94,6 +103,47 @@ class CoverLetterControllerTest {
                     "language": "de"
                 }
                 """;
+    }
+
+    @Test
+    void pdfUsesContactDetailsFromTheOwnConfirmedProfile() throws Exception {
+        CvProfileDraft.PersonalInfo info =
+                new CvProfileDraft.PersonalInfo("Max Muster", "max@example.com", "+49 151 0000000", "Bonn");
+        CvProfileDraft profile = new CvProfileDraft(info, null, List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), CvProfileDraft.ReviewStatus.CONFIRMED);
+        when(cvProfileService.getConfirmedProfile(1L, EMAIL)).thenReturn(profile);
+        when(pdfService.render(eq(info), eq("Bewerbung als Java-Entwickler"), eq("Bonn"),
+                any(), eq("de"), eq("Sehr geehrte Damen und Herren,")))
+                .thenReturn("%PDF-1.7".getBytes());
+
+        mockMvc.perform(post("/api/cover-letters/pdf")
+                        .contentType("application/json")
+                        .content("""
+                                {"cvProfileId":1,"letter":"Sehr geehrte Damen und Herren,",
+                                 "subject":"Bewerbung als Java-Entwickler","place":"Bonn","language":"de"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("Anschreiben.pdf")))
+                .andExpect(content().bytes("%PDF-1.7".getBytes()));
+    }
+
+    @Test
+    void pdfReturns404ForAForeignProfileAnd400ForAnEmptyLetter() throws Exception {
+        when(cvProfileService.getConfirmedProfile(2L, EMAIL)).thenThrow(new NoSuchElementException("x"));
+
+        mockMvc.perform(post("/api/cover-letters/pdf")
+                        .contentType("application/json")
+                        .content("{\"cvProfileId\":2,\"letter\":\"Text\",\"language\":\"de\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(post("/api/cover-letters/pdf")
+                        .contentType("application/json")
+                        .content("{\"cvProfileId\":1,\"letter\":\"  \",\"language\":\"de\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(pdfService);
     }
 
     @Test
