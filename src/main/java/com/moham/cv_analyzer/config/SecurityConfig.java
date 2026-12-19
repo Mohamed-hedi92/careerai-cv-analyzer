@@ -20,6 +20,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -42,6 +46,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository,
             @Qualifier("llmRateLimiter") TokenBucketRateLimiter llmRateLimiter,
             @Qualifier("authRateLimiter") TokenBucketRateLimiter authRateLimiter,
             @Qualifier("exportRateLimiter") TokenBucketRateLimiter exportRateLimiter,
@@ -63,6 +68,7 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
 
                 .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
                         .ignoringRequestMatchers("/api/auth/csrf")
                 )
 
@@ -133,9 +139,24 @@ public class SecurityConfig {
         return new HttpSessionSecurityContextRepository();
     }
 
+    /** Where the CSRF token lives: in the session, shared by the filter and the login. */
     @Bean
-    public SessionAuthenticationStrategy sessionAuthenticationStrategy() {
-        return new ChangeSessionIdAuthenticationStrategy();
+    public CsrfTokenRepository csrfTokenRepository() {
+        return new HttpSessionCsrfTokenRepository();
+    }
+
+    /**
+     * What the login does with the session: a new session id (against
+     * session fixation) and a new CSRF token. Spring's own form login does
+     * both; AuthController logs in by hand and needs them spelled out, or a
+     * token read before the login would stay valid afterwards.
+     */
+    @Bean
+    public SessionAuthenticationStrategy sessionAuthenticationStrategy(CsrfTokenRepository csrfTokenRepository) {
+        return new CompositeSessionAuthenticationStrategy(List.of(
+                new ChangeSessionIdAuthenticationStrategy(),
+                new CsrfAuthenticationStrategy(csrfTokenRepository)
+        ));
     }
 
     /**
