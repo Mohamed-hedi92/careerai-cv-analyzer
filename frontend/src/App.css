@@ -440,7 +440,7 @@
   font-weight: 500;
 }
 
-.file-input,
+.file-picker,
 .textarea,
 .text-input {
   display: block;
@@ -455,26 +455,31 @@
   font-weight: 400;
 }
 
-.file-input {
+.file-picker {
   min-height: var(--control-h);
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: pointer;
 }
 
-.file-input:hover,
+.file-picker:hover,
 .textarea:hover,
 .text-input:hover {
   border-color: var(--color-ink-2);
 }
 
 /* The focus ring is an inset outline; the border keeps its width. */
-.file-input:focus-visible,
+.file-picker:has(input:focus-visible),
 .textarea:focus-visible,
 .text-input:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
-.file-input::file-selector-button {
-  margin-right: var(--space-sm);
+.file-picker-button {
+  flex-shrink: 0;
   padding: var(--space-2xs) var(--space-sm);
   border: 0;
   border-radius: var(--radius-input);
@@ -494,11 +499,11 @@
   color: var(--color-muted);
 }
 
-.file-selected {
-  margin-top: calc(var(--space-md) * -1);
-  margin-bottom: var(--space-md);
-  color: var(--color-accent-deep);
-  font-size: var(--text-sm);
+.file-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ===== Errors and results ===== */

@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { getLanguage, t } from './i18n';
 
 // Same origin as the page: in development Vite forwards /api to the backend
 // (vite.config.js), in Docker nginx does (nginx.conf). VITE_API_BASE_URL
@@ -25,6 +25,9 @@ export async function refreshCsrfToken() {
 export async function apiFetch(url, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers || {});
+
+  // The backend answers its messages in this language.
+  headers.set('Accept-Language', getLanguage());
 
   const unsafeMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];
 

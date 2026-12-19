@@ -32,7 +32,6 @@
   "Anschreiben öffnen": "Open cover letter",
   "Aufgaben (eine pro Zeile)": "Tasks (one per line)",
   "Ausbildung": "Education",
-  "Ausgewählt:": "Selected:",
   "Aussteller": "Issuer",
   "Automatisch korrigiert": "Corrected automatically",
   "Bald": "Soon",
@@ -71,6 +70,7 @@
   "Das Passwort muss mindestens 12 Zeichen lang sein.": "The password must be at least 12 characters long.",
   "Das Profil konnte nicht aus dem PDF gelesen werden. Versuche es noch einmal.": "The profile could not be read from the PDF. Try again.",
   "Das Profil konnte nicht gefunden werden.": "The profile could not be found.",
+  "Datei auswählen": "Choose file",
   "Datenschutz": "Privacy",
   "Datenschutz ausblenden": "Hide privacy note",
   "Datenschutz in der Testphase": "Privacy during the test phase",
@@ -138,6 +138,7 @@
   "Karriere-Assistent": "Career assistant",
   "Keine Ausbildung extrahiert.": "No education extracted.",
   "Keine Berufserfahrung extrahiert.": "No work experience extracted.",
+  "Keine Datei ausgewählt": "No file chosen",
   "Keine Kompetenzen extrahiert.": "No skills extracted.",
   "Keine Lücken gefunden.": "No gaps found.",
   "Keine Sprachkenntnisse extrahiert.": "No languages extracted.",
@@ -263,5 +264,6 @@
   "{count} Anforderungen wurden verworfen, weil ihr Zitat nicht in der Anzeige vorkommt.": "{count} requirements were discarded because their quote does not appear in the ad.",
   "{label} hinzufügen": "Add {label}",
   "Öffnen": "Open",
-  "Übereinstimmung": "Match"
+  "Übereinstimmung": "Match",
+  "„{text}“": "“{text}”"
 }
