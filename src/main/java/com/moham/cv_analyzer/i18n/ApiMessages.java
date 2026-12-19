@@ -107,6 +107,16 @@ public final class ApiMessages {
             Map.entry("Dieses Konto gibt es nicht mehr.", "This account no longer exists."),
             Map.entry("Dein Konto und alle Profile wurden gelöscht.", "Your account and all profiles have been deleted."),
             Map.entry("Benutzer wurde nicht gefunden.", "User not found."),
+            Map.entry("Bitte gib dein aktuelles Passwort ein.", "Please enter your current password."),
+            Map.entry("Bitte gib ein neues Passwort ein.", "Please enter a new password."),
+            Map.entry("Das aktuelle Passwort ist falsch.", "The current password is wrong."),
+            Map.entry("Dein Passwort wurde geändert.", "Your password has been changed."),
+            Map.entry("Dein Passwort wurde geändert. Melde dich mit dem neuen an.",
+                    "Your password has been changed. Log in with the new one."),
+            Map.entry("Der Link ist ungültig oder abgelaufen. Fordere einen neuen an.",
+                    "The link is invalid or has expired. Request a new one."),
+            Map.entry("Wenn es ein Konto mit dieser Adresse gibt, ist eine E-Mail mit einem Link unterwegs. Er gilt eine Stunde.",
+                    "If there is an account with this address, an e-mail with a link is on its way. It works for one hour."),
             Map.entry("Angemeldeter Benutzer nicht gefunden.", "Logged-in user not found."),
 
             // Requests in general

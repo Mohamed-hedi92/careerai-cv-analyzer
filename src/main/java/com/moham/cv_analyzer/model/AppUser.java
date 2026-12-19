@@ -47,6 +47,11 @@ public class AppUser {
         return email;
     }
 
+    /** Sets a new password; the caller has checked the rules and hashed it. */
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
     public String getPasswordHash() {
         return passwordHash;
     }

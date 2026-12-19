@@ -57,7 +57,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     static final Set<String> AUTH_PATHS = Set.of(
             "/api/auth/login",
-            "/api/auth/register"
+            "/api/auth/register",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/confirm"
     );
 
     private final TokenBucketRateLimiter llmLimiter;

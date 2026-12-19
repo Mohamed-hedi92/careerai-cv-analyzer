@@ -29,6 +29,24 @@ public class UserService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /**
+     * The rules for every new password (registration, change, reset):
+     * at least 12 characters, at most 72 UTF-8 bytes (BCrypt ignores the rest).
+     */
+    public static void checkPasswordRules(String password) {
+        if (password == null || password.length() < 12) {
+            throw new IllegalArgumentException(
+                    "Das Passwort muss mindestens 12 Zeichen enthalten."
+            );
+        }
+
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException(
+                    "Das Passwort darf maximal 72 UTF-8-Bytes enthalten."
+            );
+        }
+    }
+
     @Transactional
     public AppUser register(String email, String password) {
 
@@ -45,17 +63,7 @@ public class UserService {
             );
         }
 
-        if (password == null || password.length() < 12) {
-            throw new IllegalArgumentException(
-                    "Das Passwort muss mindestens 12 Zeichen enthalten."
-            );
-        }
-
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new IllegalArgumentException(
-                    "Das Passwort darf maximal 72 UTF-8-Bytes enthalten."
-            );
-        }
+        checkPasswordRules(password);
 
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new EmailAlreadyRegisteredException();

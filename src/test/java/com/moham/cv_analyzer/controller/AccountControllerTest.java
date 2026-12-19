@@ -1,5 +1,6 @@
 package com.moham.cv_analyzer.controller;
 
+import com.moham.cv_analyzer.dto.ChangePasswordRequest;
 import com.moham.cv_analyzer.dto.DeleteAccountRequest;
 import com.moham.cv_analyzer.ratelimit.LoginAttemptGuard;
 import com.moham.cv_analyzer.service.AccountService;
@@ -59,5 +60,35 @@ class AccountControllerTest {
                 .getStatusCode().value());
 
         verify(accountService, never()).deleteAccount(anyString(), anyString());
+    }
+
+    @Test
+    void changingThePasswordWithTheRightCurrentOne() {
+        assertEquals(200, controller.changePassword(
+                new ChangePasswordRequest("alt-passwort-123", "neu-passwort-456"), user).getStatusCode().value());
+
+        verify(accountService).changePassword("max@example.com", "alt-passwort-123", "neu-passwort-456");
+    }
+
+    @Test
+    void aWrongCurrentPasswordCountsAsAFailedLogin() {
+        doThrow(new AccountService.WrongPasswordException("Das aktuelle Passwort ist falsch."))
+                .when(accountService).changePassword(anyString(), anyString(), anyString());
+
+        assertEquals(403, controller.changePassword(
+                new ChangePasswordRequest("falsch", "neu-passwort-456"), user).getStatusCode().value());
+
+        verify(guard).recordFailure("max@example.com");
+    }
+
+    @Test
+    void aTooShortNewPasswordIsRejected() {
+        doThrow(new IllegalArgumentException("Das Passwort muss mindestens 12 Zeichen enthalten."))
+                .when(accountService).changePassword(anyString(), anyString(), anyString());
+
+        assertEquals(400, controller.changePassword(
+                new ChangePasswordRequest("alt-passwort-123", "kurz"), user).getStatusCode().value());
+
+        verify(guard, never()).recordFailure(anyString());
     }
 }

@@ -17,7 +17,11 @@ public class AccountService {
     /** The password did not match: nothing was deleted. */
     public static class WrongPasswordException extends RuntimeException {
         public WrongPasswordException() {
-            super("Das Passwort ist falsch. Dein Konto wurde nicht gelöscht.");
+            this("Das Passwort ist falsch. Dein Konto wurde nicht gelöscht.");
+        }
+
+        public WrongPasswordException(String message) {
+            super(message);
         }
     }
 
@@ -49,5 +53,25 @@ public class AccountService {
 
         cvProfileRepository.deleteByOwner_Id(user.getId());
         userRepository.delete(user);
+    }
+
+    /**
+     * Sets a new password for the logged-in user. The current one is asked
+     * again, as for deleting the account.
+     *
+     * @throws WrongPasswordException   the current password does not match
+     * @throws IllegalArgumentException the new password breaks the rules
+     */
+    @Transactional
+    public void changePassword(String email, String currentPassword, String newPassword) {
+        AppUser user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
+                .orElseThrow(() -> new NoSuchElementException("Account not found."));
+
+        if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new WrongPasswordException("Das aktuelle Passwort ist falsch.");
+        }
+        UserService.checkPasswordRules(newPassword);
+
+        user.changePasswordHash(passwordEncoder.encode(newPassword));
     }
 }

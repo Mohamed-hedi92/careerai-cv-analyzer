@@ -55,6 +55,28 @@ jobs:
           cat response.json; echo
           test "$status" = "201"
 
+      - name: Password reset answers the same for every address
+        run: |
+          token=$(curl -fsS -c reset-cookies.txt http://localhost:3000/api/auth/csrf | jq -r .token)
+          for email in ci-check@example.com nobody@example.com; do
+            status=$(curl -s -o reset.json -w '%{http_code}' \
+              -b reset-cookies.txt -c reset-cookies.txt \
+              -H "Origin: http://localhost:3000" -H "Content-Type: application/json" \
+              -H "X-CSRF-TOKEN: $token" \
+              -d "{\"email\":\"$email\"}" \
+              http://localhost:3000/api/auth/password-reset/request)
+            cat reset.json; echo
+            test "$status" = "202"
+          done
+          status=$(curl -s -o reset.json -w '%{http_code}' \
+            -b reset-cookies.txt \
+            -H "Origin: http://localhost:3000" -H "Content-Type: application/json" \
+            -H "X-CSRF-TOKEN: $token" \
+            -d '{"token":"not-a-real-token-1234567890","password":"ci-check-password-456"}' \
+            http://localhost:3000/api/auth/password-reset/confirm)
+          cat reset.json; echo
+          test "$status" = "400"
+
       - name: Register through the tunnel path (https address, as Cloudflare sends it)
         run: |
           H='Host: beta-check.trycloudflare.com'

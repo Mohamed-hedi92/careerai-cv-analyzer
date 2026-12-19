@@ -53,6 +53,13 @@ services:
       # The address users open in the browser. Requests from this origin are
       # accepted by the CORS check.
       CORS_ALLOWED_ORIGINS: ${APP_ORIGIN:-http://localhost:3000}
+      # Password reset mails (optional; README). The link points to APP_ORIGIN.
+      APP_PUBLIC_URL: ${APP_ORIGIN:-http://localhost:3000}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     # No published port: the backend is reached only through the frontend.
 
   frontend:

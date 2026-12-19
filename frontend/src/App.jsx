@@ -7,7 +7,10 @@ import Privacy from './Privacy';
 import ProfileEditor from './ProfileEditor';
 import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
+import ChangePassword from './ChangePassword';
 import FilePicker from './FilePicker';
+import ResetPassword from './ResetPassword';
+import { clearResetTokenFromUrl, readResetToken } from './resetLink';
 import LanguageSwitch from './LanguageSwitch';
 import { getLanguage, locale, setLanguage, t } from './i18n';
 
@@ -122,6 +125,8 @@ function pdfFileName(company) {
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
   const [language, setLanguageState] = useState(getLanguage);
+  // Opened from a reset link (#reset=…): show the new-password form first.
+  const [resetToken, setResetToken] = useState(readResetToken);
 
   function changeLanguage(next) {
     setLanguage(next);
@@ -264,6 +269,19 @@ export default function App() {
     // loadProfiles ändert sich bei jedem Render; geladen wird nur bei Benutzerwechsel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userEmail]);
+
+  // A reset link pasted into a tab where CareerAI is already open changes
+  // only the #fragment: the page does not reload, so listen for it.
+  useEffect(() => {
+    function handleHashChange() {
+      const token = readResetToken();
+      if (token) {
+        setResetToken(token);
+      }
+    }
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   // Abgelaufene Sitzung: zurück zur Anmeldung, mit Hinweis.
   useEffect(() => {
@@ -911,6 +929,21 @@ export default function App() {
   }
 
   // Während der Session-Prüfung Ladeanzeige zeigen
+  if (resetToken) {
+    return (
+      <ResetPassword
+        token={resetToken}
+        language={language}
+        onLanguageChange={changeLanguage}
+        onDone={(message) => {
+          clearResetTokenFromUrl();
+          setResetToken(null);
+          setSessionNotice(message);
+        }}
+      />
+    );
+  }
+
   if (authLoading) {
     return (
       <div className="auth-page">
@@ -1853,6 +1886,8 @@ export default function App() {
                   <p>{t("Angemeldet als")}{' '}{user?.email}.</p>
                 </div>
               </section>
+
+              <ChangePassword />
 
               <form className="card analyzer-form" onSubmit={handleDeleteAccount}>
                 <h2>{t("Konto löschen")}</h2>
