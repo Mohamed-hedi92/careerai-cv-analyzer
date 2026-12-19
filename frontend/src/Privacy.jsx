@@ -24,7 +24,7 @@ export default function Privacy() {
 
       <h3>{t("Wer deine Daten verarbeitet")}</h3>
       <p>
-        {t("Für Analyse, Profil-Erkennung und Anschreiben schickt die App den Text deines Lebenslaufs bzw. Profils und der Stellenanzeige an den KI-Dienst Groq (USA). Die Ergebnisse erstellt eine KI. Prüfe sie, bevor du sie verwendest. Die Verbindung ins Internet läuft über Cloudflare.")}
+        {t("Für Analyse, Profil-Erkennung und Anschreiben schickt die App den Text deines Lebenslaufs bzw. Profils und der Stellenanzeige an den KI-Dienst Groq (USA). Die Ergebnisse erstellt eine KI. Prüfe sie, bevor du sie verwendest. Die Verbindung ins Internet läuft über einen Tunnel-Dienst: Tailscale, das die Verbindung nur verschlüsselt weiterleitet, oder Cloudflare, das sie unterwegs entschlüsselt.")}
       </p>
 
       <h3>{t("Löschen")}</h3>
