@@ -1,5 +1,6 @@
 package com.moham.cv_analyzer.ratelimit;
 
+import com.moham.cv_analyzer.i18n.ApiMessages;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -130,20 +131,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        writeTooManyRequests(response, decision.retryAfterSeconds());
+        writeTooManyRequests(request, response, decision.retryAfterSeconds());
     }
 
-    private static void writeTooManyRequests(HttpServletResponse response, long retryAfterSeconds)
+    private static void writeTooManyRequests(
+            HttpServletRequest request, HttpServletResponse response, long retryAfterSeconds)
             throws IOException {
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds));
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write(
-                "{\"error\":\"Zu viele Anfragen. Bitte versuche es in "
-                        + retryAfterSeconds
-                        + " Sekunden erneut.\"}"
-        );
+        String message = ApiMessages.forRequest(
+                "Zu viele Anfragen. Bitte versuche es in " + retryAfterSeconds + " Sekunden erneut.", request);
+        // Fixed text with a number: no quotes or backslashes to escape.
+        response.getWriter().write("{\"error\":\"" + message + "\"}");
     }
 
     private static final UrlPathHelper PATH_HELPER = new UrlPathHelper();

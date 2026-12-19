@@ -7,6 +7,7 @@ import Privacy from './Privacy';
 import ProfileEditor from './ProfileEditor';
 import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
+import FilePicker from './FilePicker';
 import LanguageSwitch from './LanguageSwitch';
 import { getLanguage, locale, setLanguage, t } from './i18n';
 
@@ -1185,24 +1186,12 @@ export default function App() {
                 className="card analyzer-form"
               >
 
-                <label className="label">
-                  {t("Lebenslauf (PDF)")}
-
-                  <input
-                    type="file"
-                    accept="application/pdf"
-                    onChange={(e) =>
-                      setFile(e.target.files?.[0] || null)
-                    }
-                    className="file-input"
-                  />
-                </label>
-
-                {file && (
-                  <p className="file-selected">
-                    {t("Ausgewählt:")}{' '}{file.name}
-                  </p>
-                )}
+                <FilePicker
+                  label={t("Lebenslauf (PDF)")}
+                  accept="application/pdf"
+                  file={file}
+                  onChange={setFile}
+                />
 
                 <label className="label">
                   {t("Stellenanzeige")}
@@ -1429,28 +1418,20 @@ export default function App() {
                 className="card analyzer-form"
               >
 
-                <label className="label">
-                  {profiles.length > 0
-                    ? t("Neuen Lebenslauf als PDF hochladen")
-                    : t("Lebenslauf als PDF hochladen")}
-
-                  <input
-                    key={fileInputKey}
-                    type="file"
-                    accept="application/pdf"
-                    onChange={(e) => {
-                      setProfileFile(e.target.files?.[0] || null);
-                      setProfileError('');
-                    }}
-                    className="file-input"
-                  />
-                </label>
-
-                {profileFile && (
-                  <p className="file-selected">
-                    {t("Ausgewählt:")}{' '}{profileFile.name}
-                  </p>
-                )}
+                <FilePicker
+                  label={
+                    profiles.length > 0
+                      ? t("Neuen Lebenslauf als PDF hochladen")
+                      : t("Lebenslauf als PDF hochladen")
+                  }
+                  accept="application/pdf"
+                  file={profileFile}
+                  inputKey={fileInputKey}
+                  onChange={(selected) => {
+                    setProfileFile(selected);
+                    setProfileError('');
+                  }}
+                />
 
                 <button
                   type="submit"
@@ -2167,7 +2148,7 @@ export default function App() {
 
                         <ul>
                           {coverCorrections.map((text) => (
-                            <li key={text}>„{text}“</li>
+                            <li key={text}>{t('„{text}“', { text })}</li>
                           ))}
                         </ul>
                       </div>

@@ -252,6 +252,22 @@ class CoverLetterControllerTest {
     }
 
     @Test
+    void answersInEnglishWhenTheRequestAsksForIt() throws Exception {
+        mockMvc.perform(post("/api/cover-letters/generate")
+                        .header("Accept-Language", "en")
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                    "cvProfileId": 1,
+                                    "jobAdvertisement": "Java Backend Developer",
+                                    "language": "fr"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("The language must be 'de' or 'en'."));
+    }
+
+    @Test
     void generateShouldReturn503WhenAiServiceIsUnreachable()
             throws Exception {
 

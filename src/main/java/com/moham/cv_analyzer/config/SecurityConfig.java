@@ -1,6 +1,7 @@
 
 package com.moham.cv_analyzer.config;
 
+import com.moham.cv_analyzer.i18n.ApiMessages;
 import com.moham.cv_analyzer.ratelimit.RateLimitFilter;
 import com.moham.cv_analyzer.ratelimit.TokenBucketRateLimiter;
 import com.moham.cv_analyzer.service.CustomUserDetailsService;
@@ -80,10 +81,10 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) ->
                                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
-                                        "Bitte melde dich an."))
+                                        ApiMessages.forRequest("Bitte melde dich an.", request)))
                         .accessDeniedHandler((request, response, exception) ->
                                 writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                                        "Zugriff verweigert."))
+                                        ApiMessages.forRequest("Zugriff verweigert.", request)))
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
