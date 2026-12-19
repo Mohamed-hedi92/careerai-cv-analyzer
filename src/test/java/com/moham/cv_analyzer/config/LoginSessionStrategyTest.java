@@ -22,6 +22,9 @@ class LoginSessionStrategyTest {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/login");
         MockHttpServletResponse response = new MockHttpServletResponse();
         String sessionIdBefore = request.getSession(true).getId();
+        // As in a real request: the browser sent this session's cookie.
+        request.setRequestedSessionId(sessionIdBefore);
+        request.setRequestedSessionIdValid(true);
         CsrfToken tokenBefore = repository.generateToken(request);
         repository.saveToken(tokenBefore, request, response);
 
