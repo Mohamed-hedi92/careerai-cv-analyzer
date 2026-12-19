@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // Anzeige der aus einer Stellenanzeige extrahierten Anforderungen,
 // getrennt nach Pflicht und optional, mit dem Beleg aus der Anzeige.
 
@@ -32,7 +33,7 @@ function RequirementGroup({ title, items, compact }) {
                 {/* Unsichtbar, aber beim Kopieren dabei: sonst klebt die
                     Kategorie direkt am Text ("…QualifikationAbschluss"). */}
                 <span className="copy-separator"> · </span>
-                {CATEGORY_LABELS[item.category] || CATEGORY_LABELS.OTHER}
+                {t(CATEGORY_LABELS[item.category] || CATEGORY_LABELS.OTHER)}
               </span>
             </div>
 
@@ -54,15 +55,15 @@ export default function RequirementList({ requirements, compact = false }) {
   if (list.length === 0) {
     return (
       <p className="editor-empty">
-        In der Anzeige wurden keine Anforderungen mit Beleg gefunden.
+        {t("In der Anzeige wurden keine Anforderungen mit Beleg gefunden.")}
       </p>
     );
   }
 
   return (
     <div className={`requirements ${compact ? 'compact' : ''}`}>
-      <RequirementGroup title="Pflicht" items={required} compact={compact} />
-      <RequirementGroup title="Optional" items={optional} compact={compact} />
+      <RequirementGroup title={t("Pflicht")} items={required} compact={compact} />
+      <RequirementGroup title={t("Optional")} items={optional} compact={compact} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 
 // Same origin as the page: in development Vite forwards /api to the backend
 // (vite.config.js), in Docker nginx does (nginx.conf). VITE_API_BASE_URL
@@ -14,7 +15,7 @@ export async function refreshCsrfToken() {
   });
 
   if (!response.ok) {
-    throw new Error('CSRF-Token konnte nicht geladen werden.');
+    throw new Error(t("CSRF-Token konnte nicht geladen werden."));
   }
 
   const data = await response.json();

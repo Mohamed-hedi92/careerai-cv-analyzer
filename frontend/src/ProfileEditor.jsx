@@ -1,6 +1,7 @@
 // Bearbeitungsformular für ein komplettes CV-Profil.
 
 import { LIST_SECTIONS, emptyItem } from './profileModel';
+import { t } from './i18n';
 
 function FieldInput({ field, value, onChange, idPrefix }) {
   const id = `${idPrefix}-${field.key}`;
@@ -8,7 +9,7 @@ function FieldInput({ field, value, onChange, idPrefix }) {
   if (field.type === 'lines') {
     return (
       <label className="label editor-field" htmlFor={id}>
-        {field.label}
+        {t(field.label)}
         <textarea
           id={id}
           className="textarea"
@@ -23,7 +24,7 @@ function FieldInput({ field, value, onChange, idPrefix }) {
   if (field.type === 'textarea') {
     return (
       <label className="label editor-field" htmlFor={id}>
-        {field.label}
+        {t(field.label)}
         <textarea
           id={id}
           className="textarea"
@@ -40,7 +41,7 @@ function FieldInput({ field, value, onChange, idPrefix }) {
       className={`label editor-field ${field.half ? 'half' : ''}`}
       htmlFor={id}
     >
-      {field.label}
+      {t(field.label)}
       <input
         id={id}
         className="textarea"
@@ -69,17 +70,17 @@ function ListSectionEditor({ section, items, onChange }) {
 
   return (
     <fieldset className="editor-section">
-      <legend>{section.title}</legend>
+      <legend>{t(section.title)}</legend>
 
       {items.length === 0 && (
-        <p className="editor-empty">Noch keine Einträge.</p>
+        <p className="editor-empty">{t("Noch keine Einträge.")}</p>
       )}
 
       {items.map((item, index) => (
         <div className="editor-item" key={index}>
           <div className="editor-item-header">
             <span>
-              {section.itemLabel} {index + 1}
+              {t(section.itemLabel)} {index + 1}
             </span>
 
             <button
@@ -87,7 +88,7 @@ function ListSectionEditor({ section, items, onChange }) {
               className="text-button danger"
               onClick={() => removeItem(index)}
             >
-              Entfernen
+              {t("Entfernen")}
             </button>
           </div>
 
@@ -106,7 +107,7 @@ function ListSectionEditor({ section, items, onChange }) {
       ))}
 
       <button type="button" className="text-button" onClick={addItem}>
-        + {section.itemLabel} hinzufügen
+        + {t('{label} hinzufügen', { label: t(section.itemLabel) })}
       </button>
     </fieldset>
   );
@@ -120,16 +121,16 @@ export default function ProfileEditor({ draft, errors, onChange }) {
   }
 
   const personalFields = [
-    { key: 'fullName', label: 'Name', type: 'text' },
-    { key: 'email', label: 'E-Mail', type: 'email' },
-    { key: 'phone', label: 'Telefon', type: 'tel' },
-    { key: 'location', label: 'Standort', type: 'text' },
+    { key: 'fullName', label: t("Name"), type: 'text' },
+    { key: 'email', label: t("E-Mail"), type: 'email' },
+    { key: 'phone', label: t("Telefon"), type: 'tel' },
+    { key: 'location', label: t("Standort"), type: 'text' },
   ];
 
   return (
     <div className="profile-editor">
       <fieldset className="editor-section">
-        <legend>Persönliche Informationen</legend>
+        <legend>{t("Persönliche Informationen")}</legend>
 
         <div className="editor-grid">
           {personalFields.map((field) => (
@@ -138,7 +139,7 @@ export default function ProfileEditor({ draft, errors, onChange }) {
               className="label editor-field half"
               htmlFor={`personal-${field.key}`}
             >
-              {field.label}
+              {t(field.label)}
               <input
                 id={`personal-${field.key}`}
                 className="textarea"
@@ -157,12 +158,12 @@ export default function ProfileEditor({ draft, errors, onChange }) {
       </fieldset>
 
       <fieldset className="editor-section">
-        <legend>Berufliches Profil</legend>
+        <legend>{t("Berufliches Profil")}</legend>
 
         <textarea
           className="textarea"
           rows={4}
-          aria-label="Berufliches Profil"
+          aria-label={t("Berufliches Profil")}
           value={draft?.professionalSummary || ''}
           onChange={(e) =>
             onChange({ ...draft, professionalSummary: e.target.value })
@@ -171,10 +172,10 @@ export default function ProfileEditor({ draft, errors, onChange }) {
       </fieldset>
 
       <fieldset className="editor-section">
-        <legend>Technische Kompetenzen</legend>
+        <legend>{t("Technische Kompetenzen")}</legend>
 
         <label className="label editor-field" htmlFor="skills">
-          Eine Kompetenz pro Zeile
+          {t("Eine Kompetenz pro Zeile")}
           <textarea
             id="skills"
             className="textarea"
