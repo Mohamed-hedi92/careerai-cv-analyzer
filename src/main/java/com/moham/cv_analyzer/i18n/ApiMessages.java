@@ -23,9 +23,17 @@ public final class ApiMessages {
     private ApiMessages() {
     }
 
-    /** True when the client asked for English. */
+    /**
+     * True when the client asked for English. Without an Accept-Language
+     * header the servlet container reports its own default locale, which
+     * may well be English; German stays the default then.
+     */
     public static boolean wantsEnglish(HttpServletRequest request) {
-        return request != null && wantsEnglish(request.getLocale());
+        if (request == null) {
+            return false;
+        }
+        String header = request.getHeader("Accept-Language");
+        return header != null && !header.isBlank() && wantsEnglish(request.getLocale());
     }
 
     public static boolean wantsEnglish(Locale locale) {

@@ -61,12 +61,16 @@ class ApiMessagesTest {
 
         MockHttpServletRequest english = new MockHttpServletRequest();
         english.addHeader("Accept-Language", "en");
-        english.addPreferredLocale(Locale.ENGLISH);
         assertThat(ApiMessages.forRequest("Zugriff verweigert.", english)).isEqualTo("Access denied.");
 
         MockHttpServletRequest german = new MockHttpServletRequest();
-        german.addPreferredLocale(Locale.GERMAN);
+        german.addHeader("Accept-Language", "de");
         assertThat(ApiMessages.forRequest("Zugriff verweigert.", german)).isEqualTo("Zugriff verweigert.");
+
+        // No header: the container's default locale (often English) must not switch the language.
+        MockHttpServletRequest noHeader = new MockHttpServletRequest();
+        assertThat(noHeader.getLocale()).isEqualTo(Locale.ENGLISH);
+        assertThat(ApiMessages.forRequest("Zugriff verweigert.", noHeader)).isEqualTo("Zugriff verweigert.");
     }
 
     @Test
