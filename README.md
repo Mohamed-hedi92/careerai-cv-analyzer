@@ -88,6 +88,28 @@ console under **Machines**, turn off *key expiry* for `careerai`; otherwise
 the machine logs out after a few months. The auth key is needed only for the
 first start: the login stays in the `tailscale_state` volume.
 
+### Password reset by e-mail
+
+"Forgot your password?" on the login page mails a one-time link (valid for
+one hour). Logged-in users change their password under **Account**. For the
+mails, set in `.env`:
+
+- `APP_ORIGIN`: the address testers open, e.g. `https://careerai.<your-tailnet>.ts.net`.
+  The link in the mail points there.
+- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`: an SMTP
+  account. Two free options:
+  - **Brevo:** host `smtp-relay.brevo.com`, port `587`. Username and password
+    are the SMTP login and an SMTP key from *SMTP & API* in Brevo. `MAIL_FROM`
+    must be a sender address you verified there.
+  - **Gmail:** host `smtp.gmail.com`, port `587`, username your Gmail address,
+    password an *app password* (needs 2-step verification), `MAIL_FROM` the
+    same Gmail address.
+
+Then `docker compose --profile funnel up -d`. Without `MAIL_HOST` the form
+still answers, but no mail goes out; `docker compose logs backend` then says
+that no mail server is configured. The answer is the same whether an account
+exists or not, and at most one mail per account goes out every two minutes.
+
 ### Random address with a Cloudflare Quick Tunnel
 
 1. `docker compose --profile beta up -d --build`

@@ -508,6 +508,15 @@
 
 /* ===== Errors and results ===== */
 
+.success-message {
+  margin-bottom: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-input);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-deep);
+  font-size: var(--text-md);
+}
+
 .error {
   margin-bottom: var(--space-md);
   padding: var(--space-sm) var(--space-md);

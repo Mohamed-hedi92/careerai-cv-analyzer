@@ -18,6 +18,7 @@ export default function Auth({ onAuthSuccess, notice = '', language, onLanguageC
   const [message, setMessage] = useState(notice);
 
   const isLogin = mode === 'login';
+  const isForgot = mode === 'forgot';
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -29,6 +30,11 @@ export default function Auth({ onAuthSuccess, notice = '', language, onLanguageC
 
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError(t("Bitte gib eine gültige E-Mail-Adresse ein."));
+      return;
+    }
+
+    if (isForgot) {
+      await requestReset(normalizedEmail);
       return;
     }
 
@@ -79,6 +85,26 @@ export default function Auth({ onAuthSuccess, notice = '', language, onLanguageC
     }
   }
 
+  async function requestReset(normalizedEmail) {
+    setLoading(true);
+    try {
+      const response = await apiFetch(`${AUTH_API_URL}/password-reset/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || t("Die Anfrage konnte nicht verarbeitet werden."));
+      }
+      setMessage(data.message || t("Wenn es ein Konto mit dieser Adresse gibt, ist eine E-Mail mit einem Link unterwegs. Er gilt eine Stunde."));
+    } catch (err) {
+      setError(err.message || t("Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuche es noch einmal."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function switchMode(nextMode) {
     setMode(nextMode);
     setError('');
@@ -98,11 +124,15 @@ export default function Auth({ onAuthSuccess, notice = '', language, onLanguageC
         </div>
 
         <div className="auth-heading">
-          <h1>{isLogin ? t("Willkommen zurück") : t("Konto erstellen")}</h1>
+          <h1>
+            {isForgot ? t("Passwort vergessen") : isLogin ? t("Willkommen zurück") : t("Konto erstellen")}
+          </h1>
           <p>
-            {isLogin
-              ? t("Melde dich an, um deinen persönlichen Arbeitsbereich zu öffnen.")
-              : t("Erstelle dein Konto und starte mit CareerAI.")}
+            {isForgot
+              ? t("Gib die E-Mail-Adresse deines Kontos ein. Du bekommst einen Link, mit dem du ein neues Passwort festlegst.")
+              : isLogin
+                ? t("Melde dich an, um deinen persönlichen Arbeitsbereich zu öffnen.")
+                : t("Erstelle dein Konto und starte mit CareerAI.")}
           </p>
         </div>
 
@@ -130,19 +160,23 @@ export default function Auth({ onAuthSuccess, notice = '', language, onLanguageC
             required
           />
 
-          <label htmlFor="auth-password">{t("Passwort")}</label>
-          <input
-            id="auth-password"
-            type="password"
-            autoComplete={isLogin ? 'current-password' : 'new-password'}
-            placeholder={t("Mindestens 12 Zeichen")}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            minLength={12}
-            required
-          />
+          {!isForgot && (
+            <>
+              <label htmlFor="auth-password">{t("Passwort")}</label>
+              <input
+                id="auth-password"
+                type="password"
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                placeholder={t("Mindestens 12 Zeichen")}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                minLength={12}
+                required
+              />
+            </>
+          )}
 
-          {!isLogin && (
+          {mode === 'register' && (
             <>
               <label htmlFor="auth-invite">{t("Einladungscode")}</label>
               <input
@@ -162,13 +196,23 @@ export default function Auth({ onAuthSuccess, notice = '', language, onLanguageC
             type="submit"
             disabled={loading}
           >
-            {loading
-              ? (isLogin ? t("Anmeldung läuft …") : t("Konto wird erstellt …"))
-              : isLogin
-                ? t("Anmelden")
-                : t("Konto erstellen")}
+            {isForgot
+              ? (loading ? t("Wird gesendet …") : t("Link anfordern"))
+              : loading
+                ? (isLogin ? t("Anmeldung läuft …") : t("Konto wird erstellt …"))
+                : isLogin
+                  ? t("Anmelden")
+                  : t("Konto erstellen")}
           </button>
         </form>
+
+        {isLogin && (
+          <div className="auth-switch">
+            <button type="button" onClick={() => switchMode('forgot')}>
+              {t("Passwort vergessen?")}
+            </button>
+          </div>
+        )}
 
         <div className="auth-switch">
           {isLogin ? (
