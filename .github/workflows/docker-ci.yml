@@ -77,6 +77,36 @@ jobs:
           cat response.json; echo
           test "$status" = "201"
 
+      # nginx's port for Tailscale Funnel is not published: call it from
+      # inside the compose network, with the headers Tailscale sends.
+      - name: Register through the funnel port (as Tailscale sends it)
+        run: |
+          net=$(docker network ls --format '{{.Name}}' | grep '_default$' | head -1)
+          docker run --rm --network "$net" --entrypoint sh curlimages/curl:8.11.1 -ec '
+            cd /tmp
+            H="Host: careerai.example-tailnet.ts.net"
+            base=http://frontend:8081/api
+            body=$(curl -fsS -D h.txt -H "$H" -H "X-Forwarded-Proto: https" -H "X-Forwarded-For: 203.0.113.9" $base/auth/csrf)
+            token=$(echo "$body" | sed -n "s/.*\"token\":\"\([^\"]*\)\".*/\1/p")
+            grep -i "^set-cookie: JSESSIONID=.*Secure" h.txt
+            session=$(grep -io "JSESSIONID=[^;]*" h.txt | head -1 | cut -d= -f2)
+            test -n "$token" && test -n "$session"
+            status=$(curl -s -o r.json -w "%{http_code}" \
+              -H "Cookie: JSESSIONID=$session" -H "$H" \
+              -H "X-Forwarded-Proto: https" -H "X-Forwarded-For: 203.0.113.9" \
+              -H "Origin: https://careerai.example-tailnet.ts.net" \
+              -H "Content-Type: application/json" -H "X-CSRF-TOKEN: $token" \
+              -d "{\"email\":\"funnel-check@example.com\",\"password\":\"ci-check-password-123\"}" \
+              $base/auth/register)
+            cat r.json; echo
+            test "$status" = "201"
+          '
+
+      - name: Compose file is valid with the tunnel profiles
+        run: |
+          docker compose --profile funnel config --quiet
+          docker compose --profile beta config --quiet
+
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color
