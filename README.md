@@ -52,16 +52,50 @@ otherwise all visitors share one login limit.
 ## Closed beta over the internet
 
 For a few testers, without a server: the app runs on your machine and a
-Cloudflare Quick Tunnel publishes it under a random `https://….trycloudflare.com`
-address (no account, no open router port, no certificate).
+tunnel publishes it over https, without an open router port. Two ways:
 
-1. In `.env`: set `REGISTRATION_INVITE_CODE` (only people with the code can
-   register) and `SESSION_COOKIE_SECURE=true`.
-2. `docker compose --profile beta up -d --build`
-3. `docker compose logs tunnel` shows the address. Send it with the invite code.
+| Profile  | Address | Needs |
+| -------- | ------- | ----- |
+| `funnel` | fixed: `https://careerai.<your-tailnet>.ts.net` | free Tailscale account |
+| `beta`   | random `https://….trycloudflare.com`, new on every start | nothing |
 
-The address changes on every start of the tunnel, and the app is reachable
-only while your machine runs. The `beta` profile also writes a daily database
+For both, set in `.env`: `REGISTRATION_INVITE_CODE` (only people with the
+code can register) and `SESSION_COOKIE_SECURE=true`.
+
+### Fixed address with Tailscale Funnel
+
+Once, in the [Tailscale admin console](https://login.tailscale.com/admin):
+
+1. **DNS:** MagicDNS on, and *HTTPS Certificates* enabled. Here you also see
+   your tailnet name (the `….ts.net` part of the address); you can swap it once
+   for a generated "fun name".
+2. **Access controls:** the policy must give the node attribute `funnel`, e.g.
+   `"nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]`.
+   New tailnets often have it already.
+3. **Settings → Keys:** generate an auth key (not reusable, not ephemeral) and
+   put it into `.env` as `TS_AUTHKEY`. Do not share it.
+
+Then:
+
+```bash
+docker compose --profile funnel up -d --build
+docker compose logs funnel     # shows the login and any setup problem
+```
+
+The app is at `https://careerai.<your-tailnet>.ts.net`. The first request
+can take a few seconds while Tailscale gets the certificate. In the admin
+console under **Machines**, turn off *key expiry* for `careerai`; otherwise
+the machine logs out after a few months. The auth key is needed only for the
+first start: the login stays in the `tailscale_state` volume.
+
+### Random address with a Cloudflare Quick Tunnel
+
+1. `docker compose --profile beta up -d --build`
+2. `docker compose logs tunnel` shows the address. Send it with the invite code.
+
+### Both
+
+The app is reachable only while your machine runs. Both profiles also write a daily database
 dump to `./backups` (kept 14 days; it holds the testers' CVs, so it is in
 `.gitignore`). Restore: `docker compose exec -T postgres pg_restore -U cv_user
 -d cv_analyzer --clean < backups/careerai-<date>.dump`.

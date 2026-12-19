@@ -6,9 +6,13 @@
 #
 # Secrets come from a .env file next to this file (see .env.example).
 #
-# Closed beta for testers over the internet (Cloudflare Quick Tunnel and a
-# daily database backup):   docker compose --profile beta up -d --build
-# The public https address:  docker compose logs tunnel
+# Closed beta for testers over the internet, with a daily database backup.
+# Either a fixed address with Tailscale Funnel (TS_AUTHKEY in .env):
+#                            docker compose --profile funnel up -d --build
+# The address:               https://careerai.<your-tailnet>.ts.net
+# Or a random address with a Cloudflare Quick Tunnel, no account needed:
+#                            docker compose --profile beta up -d --build
+# The address:               docker compose logs tunnel
 
 services:
   postgres:
@@ -72,6 +76,27 @@ services:
       - frontend
     profiles: ["beta"]
 
+  # Closed beta: Tailscale Funnel publishes the frontend under a fixed
+  # https://careerai.<your-tailnet>.ts.net address, free, without an open
+  # router port. Needs a Tailscale account and an auth key (README).
+  funnel:
+    image: tailscale/tailscale:v1.106.7
+    hostname: careerai
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: careerai
+      TS_STATE_DIR: /var/lib/tailscale
+      # No VPN device on this machine: Tailscale runs inside the container.
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ./tailscale/serve.json:/config/serve.json:ro
+    depends_on:
+      - frontend
+    profiles: ["funnel"]
+
   # Closed beta: one database dump per day into ./backups, kept 14 days.
   # The dumps contain the testers' CVs: keep the folder private.
   db-backup:
@@ -93,7 +118,9 @@ services:
             && find /backups -name 'careerai-*.dump' -mtime +14 -delete
           sleep 86400
         done
-    profiles: ["beta"]
+    profiles: ["beta", "funnel"]
 
 volumes:
   postgres_data:
+  # The funnel's login: keeps the same machine and address across restarts.
+  tailscale_state:
