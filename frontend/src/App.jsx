@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import './App.css';
 import Auth from './Auth';
 import { API_BASE_URL, apiFetch, SESSION_EXPIRED_EVENT } from './api';
+import Privacy from './Privacy';
 import ProfileEditor from './ProfileEditor';
 import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
@@ -1908,6 +1909,10 @@ export default function App() {
                   {deleteLoading ? 'Konto wird gelöscht …' : 'Konto endgültig löschen'}
                 </button>
               </form>
+
+              <section className="card analyzer-form">
+                <Privacy />
+              </section>
             </>
           )}
 
