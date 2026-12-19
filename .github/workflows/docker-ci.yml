@@ -107,6 +107,21 @@ jobs:
           docker compose --profile funnel config --quiet
           docker compose --profile beta config --quiet
 
+      - name: Security headers on the page, 404 for dot files
+        run: |
+          curl -fsS -D page-headers.txt -o /dev/null http://localhost:3000/
+          cat page-headers.txt
+          grep -i "^content-security-policy: default-src 'self'" page-headers.txt
+          grep -i "frame-ancestors 'none'" page-headers.txt
+          grep -i "^x-frame-options: DENY" page-headers.txt
+          grep -i "^x-content-type-options: nosniff" page-headers.txt
+          grep -i "^strict-transport-security: max-age=31536000" page-headers.txt
+          # The API keeps Spring's headers, without a second copy from nginx.
+          curl -sS -D api-headers.txt -o /dev/null http://localhost:3000/api/health
+          test "$(grep -ci '^x-frame-options:' api-headers.txt)" = "1"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/.env)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/.git/config)" = "404"
+
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color
