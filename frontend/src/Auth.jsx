@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { API_BASE_URL, apiFetch } from './api';
 import './Auth.css';
 import Privacy from './Privacy';
+import LanguageSwitch from './LanguageSwitch';
+import { t } from './i18n';
 
 const AUTH_API_URL = `${API_BASE_URL}/auth`;
 
-export default function Auth({ onAuthSuccess, notice = '' }) {
+export default function Auth({ onAuthSuccess, notice = '', language, onLanguageChange }) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,12 +28,12 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setError('Bitte gib eine gültige E-Mail-Adresse ein.');
+      setError(t("Bitte gib eine gültige E-Mail-Adresse ein."));
       return;
     }
 
     if (password.length < 12) {
-      setError('Das Passwort muss mindestens 12 Zeichen lang sein.');
+      setError(t("Das Passwort muss mindestens 12 Zeichen lang sein."));
       return;
     }
 
@@ -57,7 +59,7 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
 
       if (!response.ok) {
         throw new Error(
-          data.message || data.error || 'Die Anfrage konnte nicht verarbeitet werden.'
+          data.message || data.error || t("Die Anfrage konnte nicht verarbeitet werden.")
         );
       }
 
@@ -65,13 +67,13 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
         onAuthSuccess(data);
       } else {
         setMessage(
-          data.message || 'Registrierung erfolgreich. Du kannst dich jetzt anmelden.'
+          data.message || t("Registrierung erfolgreich. Du kannst dich jetzt anmelden.")
         );
         setMode('login');
         setPassword('');
       }
     } catch (err) {
-      setError(err.message || 'Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuche es noch einmal.');
+      setError(err.message || t("Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuche es noch einmal."));
     } finally {
       setLoading(false);
     }
@@ -87,17 +89,20 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <div className="auth-brand">
-          <div className="auth-brand-icon">C</div>
-          <span>CareerAI</span>
+        <div className="auth-top">
+          <div className="auth-brand">
+            <div className="auth-brand-icon">C</div>
+            <span>CareerAI</span>
+          </div>
+          <LanguageSwitch language={language} onChange={onLanguageChange} />
         </div>
 
         <div className="auth-heading">
-          <h1>{isLogin ? 'Willkommen zurück' : 'Konto erstellen'}</h1>
+          <h1>{isLogin ? t("Willkommen zurück") : t("Konto erstellen")}</h1>
           <p>
             {isLogin
-              ? 'Melde dich an, um deinen persönlichen Arbeitsbereich zu öffnen.'
-              : 'Erstelle dein Konto und starte mit CareerAI.'}
+              ? t("Melde dich an, um deinen persönlichen Arbeitsbereich zu öffnen.")
+              : t("Erstelle dein Konto und starte mit CareerAI.")}
           </p>
         </div>
 
@@ -114,7 +119,7 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
         )}
 
         <form onSubmit={handleSubmit}>
-          <label htmlFor="auth-email">E-Mail-Adresse</label>
+          <label htmlFor="auth-email">{t("E-Mail-Adresse")}</label>
           <input
             id="auth-email"
             type="email"
@@ -125,12 +130,12 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
             required
           />
 
-          <label htmlFor="auth-password">Passwort</label>
+          <label htmlFor="auth-password">{t("Passwort")}</label>
           <input
             id="auth-password"
             type="password"
             autoComplete={isLogin ? 'current-password' : 'new-password'}
-            placeholder="Mindestens 12 Zeichen"
+            placeholder={t("Mindestens 12 Zeichen")}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             minLength={12}
@@ -139,12 +144,12 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
 
           {!isLogin && (
             <>
-              <label htmlFor="auth-invite">Einladungscode</label>
+              <label htmlFor="auth-invite">{t("Einladungscode")}</label>
               <input
                 id="auth-invite"
                 type="text"
                 autoComplete="off"
-                placeholder="Den Code hast du mit der Einladung bekommen"
+                placeholder={t("Den Code hast du mit der Einladung bekommen")}
                 value={inviteCode}
                 onChange={(event) => setInviteCode(event.target.value)}
                 maxLength={100}
@@ -158,26 +163,26 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
             disabled={loading}
           >
             {loading
-              ? (isLogin ? 'Anmeldung läuft …' : 'Konto wird erstellt …')
+              ? (isLogin ? t("Anmeldung läuft …") : t("Konto wird erstellt …"))
               : isLogin
-                ? 'Anmelden'
-                : 'Konto erstellen'}
+                ? t("Anmelden")
+                : t("Konto erstellen")}
           </button>
         </form>
 
         <div className="auth-switch">
           {isLogin ? (
             <>
-              Noch kein Konto?{' '}
+              {t("Noch kein Konto?")}{' '}
               <button type="button" onClick={() => switchMode('register')}>
-                Jetzt registrieren
+                {t("Jetzt registrieren")}
               </button>
             </>
           ) : (
             <>
-              Bereits registriert?{' '}
+              {t("Bereits registriert?")}{' '}
               <button type="button" onClick={() => switchMode('login')}>
-                Zur Anmeldung
+                {t("Zur Anmeldung")}
               </button>
             </>
           )}
@@ -189,7 +194,7 @@ export default function Auth({ onAuthSuccess, notice = '' }) {
             onClick={() => setShowPrivacy((shown) => !shown)}
             aria-expanded={showPrivacy}
           >
-            {showPrivacy ? 'Datenschutz ausblenden' : 'Datenschutz'}
+            {showPrivacy ? t("Datenschutz ausblenden") : t("Datenschutz")}
           </button>
         </div>
 

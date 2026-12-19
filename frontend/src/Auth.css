@@ -18,11 +18,18 @@
   box-shadow: var(--shadow-lift);
 }
 
+.auth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+
 .auth-brand {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  margin-bottom: var(--space-xl);
   color: var(--color-ink);
   font-family: var(--font-display);
   font-size: var(--text-xl);

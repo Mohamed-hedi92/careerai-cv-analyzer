@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // Datenmodell-Hilfen für das CV-Profil: Feldkonfiguration der Listen,
 // Validierung der persönlichen Angaben und Bereinigung vor dem Speichern.
 //
@@ -88,16 +89,16 @@ export function validatePersonalInfo(personalInfo = {}) {
   const phone = (personalInfo.phone || '').trim();
 
   if (!fullName) {
-    errors.fullName = 'Bitte gib deinen Namen ein.';
+    errors.fullName = t("Bitte gib deinen Namen ein.");
   } else if (fullName.length < 2) {
-    errors.fullName = 'Der Name muss mindestens 2 Zeichen enthalten.';
+    errors.fullName = t("Der Name muss mindestens 2 Zeichen enthalten.");
   }
 
   // Prüft die grundlegende E-Mail-Syntax, nicht die Existenz des Postfachs.
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   if (email && !emailPattern.test(email)) {
-    errors.email = 'Ungültige E-Mail-Adresse. Beispiel: name@example.com';
+    errors.email = t("Ungültige E-Mail-Adresse. Beispiel: name@example.com");
   }
 
   // Erlaubt internationale Schreibweisen mit +, Leerzeichen, Klammern und Bindestrichen.
@@ -111,7 +112,7 @@ export function validatePersonalInfo(personalInfo = {}) {
       phoneDigits.length > 15)
   ) {
     errors.phone =
-      'Ungültige Telefonnummer. Beispiel: +49 151 12345678. Oder lass das Feld leer.';
+      t("Ungültige Telefonnummer. Beispiel: +49 151 12345678. Oder lass das Feld leer.");
   }
 
   return errors;

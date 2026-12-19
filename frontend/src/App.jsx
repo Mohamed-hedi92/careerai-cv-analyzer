@@ -7,6 +7,8 @@ import Privacy from './Privacy';
 import ProfileEditor from './ProfileEditor';
 import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
+import LanguageSwitch from './LanguageSwitch';
+import { getLanguage, locale, setLanguage, t } from './i18n';
 
 const API_URL = `${API_BASE_URL}/analysis`;
 const PROFILE_API_URL = `${API_BASE_URL}/cv-profiles`;
@@ -68,7 +70,7 @@ function formatDateTime(value) {
     return '';
   }
 
-  return date.toLocaleString('de-DE', {
+  return date.toLocaleString(locale(), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -118,6 +120,12 @@ function pdfFileName(company) {
 
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
+  const [language, setLanguageState] = useState(getLanguage);
+
+  function changeLanguage(next) {
+    setLanguage(next);
+    setLanguageState(next);
+  }
 
   // Authentifizierung
   const [user, setUser] = useState(null);
@@ -158,7 +166,7 @@ export default function App() {
 
   // Cover Letter
   const [coverJobAd, setCoverJobAd] = useState('');
-  const [coverLanguage, setCoverLanguage] = useState('de');
+  const [coverLanguage, setCoverLanguage] = useState(getLanguage);
   const [coverLetter, setCoverLetter] = useState('');
   const [coverLoading, setCoverLoading] = useState(false);
   const [coverError, setCoverError] = useState('');
@@ -187,12 +195,12 @@ export default function App() {
 
   // Screenreader hören so, dass etwas läuft. Der Button-Text allein wird nicht angesagt.
   const busyMessage =
-    (loading && 'Analyse läuft.') ||
-    (profileLoading && 'Lebenslauf wird gelesen.') ||
-    (profileSaving && 'Profil wird gespeichert.') ||
-    (profileConfirming && 'Profil wird bestätigt.') ||
-    ((reqLoading || coverRequirementsLoading) && 'Anforderungen werden erkannt.') ||
-    (coverLoading && 'Anschreiben wird erstellt. Das kann bis zu zwei Minuten dauern.') ||
+    (loading && t("Analyse läuft.")) ||
+    (profileLoading && t("Lebenslauf wird gelesen.")) ||
+    (profileSaving && t("Profil wird gespeichert.")) ||
+    (profileConfirming && t("Profil wird bestätigt.")) ||
+    ((reqLoading || coverRequirementsLoading) && t("Anforderungen werden erkannt.")) ||
+    (coverLoading && t("Anschreiben wird erstellt. Das kann bis zu zwei Minuten dauern.")) ||
     '';
 
   const coverRequirementsCurrent =
@@ -261,7 +269,7 @@ export default function App() {
     function handleSessionExpired() {
       resetUserData();
       setUser(null);
-      setSessionNotice('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+      setSessionNotice(t("Deine Sitzung ist abgelaufen. Bitte melde dich erneut an."));
     }
 
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
@@ -323,14 +331,14 @@ export default function App() {
       });
 
       if (!response.ok) {
-        throw new Error('Abmeldung fehlgeschlagen.');
+        throw new Error(t("Abmeldung fehlgeschlagen."));
       }
 
       setUser(null);
       resetUserData();
     } catch (err) {
       setLogoutError(
-        err.message || 'Abmelden hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.'
+        err.message || t("Abmelden hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.")
       );
     } finally {
       setLogoutLoading(false);
@@ -343,7 +351,7 @@ export default function App() {
     setDeleteError('');
 
     if (!deleteConfirmed || !deletePassword) {
-      setDeleteError('Bestätige das Löschen und gib dein Passwort ein.');
+      setDeleteError(t("Bestätige das Löschen und gib dein Passwort ein."));
       return;
     }
 
@@ -358,7 +366,7 @@ export default function App() {
 
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, 'Das Konto konnte nicht gelöscht werden. Versuche es noch einmal.')
+          await readErrorMessage(response, t("Das Konto konnte nicht gelöscht werden. Versuche es noch einmal."))
         );
       }
 
@@ -367,9 +375,9 @@ export default function App() {
       setUser(null);
       resetUserData();
       setActivePage('dashboard');
-      setSessionNotice('Dein Konto und alle Profile wurden gelöscht.');
+      setSessionNotice(t("Dein Konto und alle Profile wurden gelöscht."));
     } catch (err) {
-      setDeleteError(err.message || 'Das Konto konnte nicht gelöscht werden. Versuche es noch einmal.');
+      setDeleteError(err.message || t("Das Konto konnte nicht gelöscht werden. Versuche es noch einmal."));
     } finally {
       setDeleteLoading(false);
     }
@@ -383,12 +391,12 @@ export default function App() {
     setResult(null);
 
     if (!file) {
-      setError('Bitte lade deinen Lebenslauf als PDF hoch.');
+      setError(t("Bitte lade deinen Lebenslauf als PDF hoch."));
       return;
     }
 
     if (!jobAd.trim()) {
-      setError('Bitte füge die Stellenanzeige ein.');
+      setError(t("Bitte füge die Stellenanzeige ein."));
       return;
     }
 
@@ -408,13 +416,13 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          data.error || data.message || 'Die Analyse hat nicht geklappt. Versuche es noch einmal.'
+          data.error || data.message || t("Die Analyse hat nicht geklappt. Versuche es noch einmal.")
         );
       }
 
       setResult(data);
     } catch (err) {
-      setError(err.message || 'Die Analyse hat nicht geklappt. Die Ursache ist unklar. Versuche es in einer Minute noch einmal.');
+      setError(err.message || t("Die Analyse hat nicht geklappt. Die Ursache ist unklar. Versuche es in einer Minute noch einmal."));
     } finally {
       setLoading(false);
     }
@@ -427,12 +435,12 @@ export default function App() {
     setProfileError('');
 
     if (!profileFile) {
-      setProfileError('Bitte lade deinen Lebenslauf als PDF hoch.');
+      setProfileError(t("Bitte lade deinen Lebenslauf als PDF hoch."));
       return;
     }
 
     if (profileFile.type !== 'application/pdf') {
-      setProfileError('Bitte verwende eine PDF-Datei.');
+      setProfileError(t("Bitte verwende eine PDF-Datei."));
       return;
     }
 
@@ -453,7 +461,7 @@ export default function App() {
         throw new Error(
           data.error ||
             data.message ||
-            'CV-Extraktion fehlgeschlagen.'
+            t("CV-Extraktion fehlgeschlagen.")
         );
       }
 
@@ -478,7 +486,7 @@ export default function App() {
       setCoverError('');
     } catch (err) {
       setProfileError(
-        err.message || 'Das Profil konnte nicht aus dem PDF gelesen werden. Versuche es noch einmal.'
+        err.message || t("Das Profil konnte nicht aus dem PDF gelesen werden. Versuche es noch einmal.")
       );
     } finally {
       setProfileLoading(false);
@@ -495,7 +503,7 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          await readErrorMessage(res, 'Deine Profile konnten nicht geladen werden. Lade die Seite neu.')
+          await readErrorMessage(res, t("Deine Profile konnten nicht geladen werden. Lade die Seite neu."))
         );
       }
 
@@ -508,7 +516,7 @@ export default function App() {
       }
     } catch (err) {
       setProfileError(
-        err.message || 'Deine Profile konnten nicht geladen werden. Lade die Seite neu.'
+        err.message || t("Deine Profile konnten nicht geladen werden. Lade die Seite neu.")
       );
     } finally {
       setProfilesLoading(false);
@@ -525,7 +533,7 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          await readErrorMessage(res, 'Profil konnte nicht geöffnet werden.')
+          await readErrorMessage(res, t("Profil konnte nicht geöffnet werden."))
         );
       }
 
@@ -542,7 +550,7 @@ export default function App() {
       setCoverError('');
     } catch (err) {
       setProfileError(
-        err.message || 'Profil konnte nicht geöffnet werden.'
+        err.message || t("Profil konnte nicht geöffnet werden.")
       );
     } finally {
       setProfileOpening(false);
@@ -561,7 +569,7 @@ export default function App() {
 
       if (!res.ok && res.status !== 404) {
         throw new Error(
-          await readErrorMessage(res, 'Profil konnte nicht gelöscht werden.')
+          await readErrorMessage(res, t("Profil konnte nicht gelöscht werden."))
         );
       }
 
@@ -578,7 +586,7 @@ export default function App() {
       }
     } catch (err) {
       setProfileError(
-        err.message || 'Löschen hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.'
+        err.message || t("Löschen hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.")
       );
     } finally {
       setDeletingProfileId(null);
@@ -601,14 +609,14 @@ export default function App() {
   // Profil speichern. Das Backend setzt den Status danach auf PENDING.
   async function saveProfile() {
     if (!profileId || !profileDraft) {
-      setProfileError('Das Profil konnte nicht gefunden werden.');
+      setProfileError(t("Das Profil konnte nicht gefunden werden."));
       return;
     }
 
     const errors = validatePersonalInfo(profileDraft.personalInfo || {});
 
     if (Object.keys(errors).length > 0) {
-      setProfileError('Bitte korrigiere zuerst die markierten Eingaben.');
+      setProfileError(t("Bitte korrigiere zuerst die markierten Eingaben."));
       return;
     }
 
@@ -626,7 +634,7 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          await readErrorMessage(res, 'Profil konnte nicht gespeichert werden.')
+          await readErrorMessage(res, t("Profil konnte nicht gespeichert werden."))
         );
       }
 
@@ -638,7 +646,7 @@ export default function App() {
       updateProfileSummary(profileId, data.profile);
     } catch (err) {
       setProfileError(
-        err.message || 'Speichern hat nicht geklappt. Versuche es noch einmal.'
+        err.message || t("Speichern hat nicht geklappt. Versuche es noch einmal.")
       );
     } finally {
       setProfileSaving(false);
@@ -672,7 +680,7 @@ export default function App() {
 
     if (!res.ok) {
       throw new Error(
-        await readErrorMessage(res, 'Anforderungen konnten nicht erkannt werden.')
+        await readErrorMessage(res, t("Anforderungen konnten nicht erkannt werden."))
       );
     }
 
@@ -688,7 +696,7 @@ export default function App() {
     const jobAdvertisement = reqJobAd.trim();
 
     if (!jobAdvertisement) {
-      setReqError('Bitte füge die Stellenanzeige ein.');
+      setReqError(t("Bitte füge die Stellenanzeige ein."));
       return;
     }
 
@@ -697,7 +705,7 @@ export default function App() {
     try {
       setReqResult(await requestRequirements(jobAdvertisement));
     } catch (err) {
-      setReqError(err.message || 'Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal.');
+      setReqError(err.message || t("Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal."));
     } finally {
       setReqLoading(false);
     }
@@ -726,7 +734,7 @@ export default function App() {
     setCoverError('');
 
     if (!jobAdvertisement) {
-      setCoverError('Bitte füge zuerst die Stellenanzeige ein.');
+      setCoverError(t("Bitte füge zuerst die Stellenanzeige ein."));
       return;
     }
 
@@ -739,7 +747,7 @@ export default function App() {
       setCoverCompany(data.company || '');
       setCoverRequirementsAd(jobAdvertisement);
     } catch (err) {
-      setCoverError(err.message || 'Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal.');
+      setCoverError(err.message || t("Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal."));
     } finally {
       setCoverRequirementsLoading(false);
     }
@@ -748,7 +756,7 @@ export default function App() {
   // Profil nach der Prüfung bestätigen. Erst dann sind Anschreiben möglich.
   async function confirmProfile() {
     if (!profileId) {
-      setProfileError('Das Profil konnte nicht gefunden werden.');
+      setProfileError(t("Das Profil konnte nicht gefunden werden."));
       return;
     }
 
@@ -762,7 +770,7 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          await readErrorMessage(res, 'Profil konnte nicht bestätigt werden.')
+          await readErrorMessage(res, t("Profil konnte nicht bestätigt werden."))
         );
       }
 
@@ -772,7 +780,7 @@ export default function App() {
       updateProfileSummary(profileId, data.profile);
     } catch (err) {
       setProfileError(
-        err.message || 'Bestätigen hat nicht geklappt. Versuche es noch einmal.'
+        err.message || t("Bestätigen hat nicht geklappt. Versuche es noch einmal.")
       );
     } finally {
       setProfileConfirming(false);
@@ -789,20 +797,22 @@ export default function App() {
     setCoverCorrections([]);
 
     if (!profileId || !profileConfirmed) {
-      setCoverError('Bitte bestätige zuerst dein CV-Profil.');
+      setCoverError(t("Bitte bestätige zuerst dein CV-Profil."));
       return;
     }
 
     const jobAdvertisement = coverJobAd.trim();
 
     if (!jobAdvertisement) {
-      setCoverError('Bitte füge die Stellenanzeige ein.');
+      setCoverError(t("Bitte füge die Stellenanzeige ein."));
       return;
     }
 
     if (jobAdvertisement.length > COVER_LETTER_MAX_JOB_AD_LENGTH) {
       setCoverError(
-        `Die Stellenanzeige darf höchstens ${COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString('de-DE')} Zeichen lang sein.`
+        t('Die Stellenanzeige darf höchstens {max} Zeichen lang sein.', {
+          max: COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString(locale()),
+        })
       );
       return;
     }
@@ -825,7 +835,7 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          await readErrorMessage(res, 'Das Anschreiben konnte nicht erstellt werden.')
+          await readErrorMessage(res, t("Das Anschreiben konnte nicht erstellt werden."))
         );
       }
 
@@ -838,7 +848,7 @@ export default function App() {
       setCoverPlace(placeFromLocation(profileData?.personalInfo?.location));
     } catch (err) {
       setCoverError(
-        err.message || 'Das Anschreiben konnte nicht erstellt werden. Die Ursache ist unklar. Versuche es in einer Minute noch einmal.'
+        err.message || t("Das Anschreiben konnte nicht erstellt werden. Die Ursache ist unklar. Versuche es in einer Minute noch einmal.")
       );
     } finally {
       setCoverLoading(false);
@@ -866,7 +876,7 @@ export default function App() {
 
       if (!res.ok) {
         throw new Error(
-          await readErrorMessage(res, 'Das PDF konnte nicht erstellt werden. Versuche es noch einmal.')
+          await readErrorMessage(res, t("Das PDF konnte nicht erstellt werden. Versuche es noch einmal."))
         );
       }
 
@@ -880,7 +890,7 @@ export default function App() {
       link.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setCoverPdfError(err.message || 'Das PDF konnte nicht erstellt werden. Versuche es noch einmal.');
+      setCoverPdfError(err.message || t("Das PDF konnte nicht erstellt werden. Versuche es noch einmal."));
     } finally {
       setCoverPdfLoading(false);
     }
@@ -891,7 +901,7 @@ export default function App() {
       await navigator.clipboard.writeText(coverLetter);
       setCoverCopied(true);
     } catch {
-      setCoverError('Kopieren ist in diesem Browser nicht möglich. Markiere den Text bitte von Hand.');
+      setCoverError(t("Kopieren ist in diesem Browser nicht möglich. Markiere den Text bitte von Hand."));
     }
   }
 
@@ -903,14 +913,21 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="auth-page">
-        <p>CareerAI wird geladen ...</p>
+        <p>{t("CareerAI wird geladen ...")}</p>
       </div>
     );
   }
 
   // Ohne Anmeldung keinen Zugriff auf den Arbeitsbereich
   if (!user) {
-    return <Auth onAuthSuccess={handleAuthSuccess} notice={sessionNotice} />;
+    return (
+      <Auth
+        onAuthSuccess={handleAuthSuccess}
+        notice={sessionNotice}
+        language={language}
+        onLanguageChange={changeLanguage}
+      />
+    );
   }
 
   return (
@@ -924,12 +941,12 @@ export default function App() {
 
           <div>
             <h2>CareerAI</h2>
-            <span>Karriere-Assistent</span>
+            <span>{t("Karriere-Assistent")}</span>
           </div>
         </div>
 
         <div className="sidebar-section">
-          <p className="sidebar-label">Hauptmenü</p>
+          <p className="sidebar-label">{t("Hauptmenü")}</p>
 
           <button
             className={`nav-item ${
@@ -948,7 +965,7 @@ export default function App() {
           aria-current={activePage === 'analyzer' ? 'page' : undefined}
             onClick={openAnalyzer}
           >
-            CV-Analyse
+            {t("CV-Analyse")}
           </button>
 
           <button
@@ -958,7 +975,7 @@ export default function App() {
           aria-current={activePage === 'profile' ? 'page' : undefined}
             onClick={() => setActivePage('profile')}
           >
-            Mein CV-Profil
+            {t("Mein CV-Profil")}
           </button>
 
           <button
@@ -968,7 +985,7 @@ export default function App() {
           aria-current={activePage === 'extractor' ? 'page' : undefined}
             onClick={() => setActivePage('extractor')}
           >
-            Anforderungen
+            {t("Anforderungen")}
           </button>
 
           <button
@@ -978,17 +995,17 @@ export default function App() {
           aria-current={activePage === 'cover-letter' ? 'page' : undefined}
             onClick={() => setActivePage('cover-letter')}
           >
-            Anschreiben
+            {t("Anschreiben")}
           </button>
         </div>
 
         <div className="sidebar-section">
-          <p className="sidebar-label">Weitere Module</p>
+          <p className="sidebar-label">{t("Weitere Module")}</p>
 
           {modules.filter((module) => !module.available).map((module) => (
             <div className="nav-item disabled" key={module.id}>
-              {module.title}
-              <span className="nav-soon">Bald</span>
+              {t(module.title)}
+              <span className="nav-soon">{t("Bald")}</span>
             </div>
           ))}
         </div>
@@ -997,8 +1014,8 @@ export default function App() {
           <div className="user-avatar">CV</div>
 
           <div className="sidebar-user-info">
-            <strong>Mein Arbeitsbereich</strong>
-            <span>{user?.email || 'Angemeldet'}</span>
+            <strong>{t("Mein Arbeitsbereich")}</strong>
+            <span>{user?.email || t("Angemeldet")}</span>
           </div>
         </div>
 
@@ -1011,26 +1028,28 @@ export default function App() {
         <header className="topbar">
 
           <div>
-            <span className="breadcrumb">CareerAI / </span>
+            <span className="breadcrumb">{t("CareerAI /")}{' '}</span>
 
             <strong>
               {activePage === 'dashboard' && 'Dashboard'}
-              {activePage === 'analyzer' && 'CV-Analyse'}
-              {activePage === 'profile' && 'Mein CV-Profil'}
-              {activePage === 'extractor' && 'Anforderungen'}
-              {activePage === 'cover-letter' && 'Anschreiben'}
-              {activePage === 'account' && 'Konto'}
+              {activePage === 'analyzer' && t("CV-Analyse")}
+              {activePage === 'profile' && t("Mein CV-Profil")}
+              {activePage === 'extractor' && t("Anforderungen")}
+              {activePage === 'cover-letter' && t("Anschreiben")}
+              {activePage === 'account' && t("Konto")}
             </strong>
           </div>
 
           <div className="topbar-right">
+            <LanguageSwitch language={language} onChange={changeLanguage} />
+
             <button
               type="button"
               className="text-button"
               onClick={() => setActivePage('account')}
               aria-current={activePage === 'account' ? 'page' : undefined}
             >
-              Konto
+              {t("Konto")}
             </button>
 
             <button
@@ -1039,7 +1058,7 @@ export default function App() {
               onClick={handleLogout}
               disabled={logoutLoading}
             >
-              {logoutLoading ? 'Abmeldung ...' : 'Abmelden'}
+              {logoutLoading ? t("Abmeldung ...") : t("Abmelden")}
             </button>
           </div>
 
@@ -1060,12 +1079,10 @@ export default function App() {
 
                 <div>
 
-                  <h1>Willkommen bei CareerAI</h1>
+                  <h1>{t("Willkommen bei CareerAI")}</h1>
 
                   <p>
-                    Lebenslauf prüfen, Anforderungen einer Stelle
-                    erkennen und ein Anschreiben aus deinem bestätigten
-                    Profil erstellen.
+                    {t("Lebenslauf prüfen, Anforderungen einer Stelle erkennen und ein Anschreiben aus deinem bestätigten Profil erstellen.")}
                   </p>
                 </div>
 
@@ -1073,7 +1090,7 @@ export default function App() {
                   className="primary-button"
                   onClick={openAnalyzer}
                 >
-                  Zur CV-Analyse
+                  {t("Zur CV-Analyse")}
                 </button>
 
               </section>
@@ -1082,7 +1099,7 @@ export default function App() {
 
                 <div className="section-heading">
                   <div>
-                    <h2>Deine Module</h2>
+                    <h2>{t("Deine Module")}</h2>
                   </div>
                 </div>
 
@@ -1103,14 +1120,14 @@ export default function App() {
                               : 'planned'
                           }`}
                         >
-                          {module.status}
+                          {t(module.status)}
                         </span>
 
                       </div>
 
-                      <h3>{module.title}</h3>
+                      <h3>{t(module.title)}</h3>
 
-                      <p>{module.description}</p>
+                      <p>{t(module.description)}</p>
 
                       <button
                         className="module-link"
@@ -1118,8 +1135,8 @@ export default function App() {
                         onClick={() => setActivePage(module.id)}
                       >
                         {module.available
-                          ? module.action
-                          : 'In Entwicklung'}
+                          ? t(module.action)
+                          : t("In Entwicklung")}
                       </button>
 
                     </article>
@@ -1134,12 +1151,12 @@ export default function App() {
                 <div className="info-icon">i</div>
 
                 <div>
-                  <h3>So gehst du vor</h3>
+                  <h3>{t("So gehst du vor")}</h3>
 
                   <ol className="info-steps">
-                    <li>Lebenslauf hochladen und Profil bestätigen.</li>
-                    <li>Anforderungen der Stelle erkennen.</li>
-                    <li>Anschreiben erstellen und prüfen.</li>
+                    <li>{t("Lebenslauf hochladen und Profil bestätigen.")}</li>
+                    <li>{t("Anforderungen der Stelle erkennen.")}</li>
+                    <li>{t("Anschreiben erstellen und prüfen.")}</li>
                   </ol>
                 </div>
 
@@ -1154,12 +1171,10 @@ export default function App() {
 
                 <div>
 
-                  <h1>CV-Analyse</h1>
+                  <h1>{t("CV-Analyse")}</h1>
 
                   <p>
-                    Vergleiche deinen Lebenslauf mit einer
-                    Stellenanzeige und entdecke passende Kompetenzen
-                    und mögliche Lücken.
+                    {t("Vergleiche deinen Lebenslauf mit einer Stellenanzeige und entdecke passende Kompetenzen und mögliche Lücken.")}
                   </p>
                 </div>
 
@@ -1171,7 +1186,7 @@ export default function App() {
               >
 
                 <label className="label">
-                  Lebenslauf (PDF)
+                  {t("Lebenslauf (PDF)")}
 
                   <input
                     type="file"
@@ -1185,18 +1200,18 @@ export default function App() {
 
                 {file && (
                   <p className="file-selected">
-                    Ausgewählt: {file.name}
+                    {t("Ausgewählt:")}{' '}{file.name}
                   </p>
                 )}
 
                 <label className="label">
-                  Stellenanzeige
+                  {t("Stellenanzeige")}
 
                   <textarea
                     rows={8}
                     value={jobAd}
                     onChange={(e) => setJobAd(e.target.value)}
-                    placeholder="Füge hier den vollständigen Text der Stellenanzeige ein..."
+                    placeholder={t("Füge hier den vollständigen Text der Stellenanzeige ein...")}
                     className="textarea"
                   />
                 </label>
@@ -1207,8 +1222,8 @@ export default function App() {
                   className="primary-button"
                 >
                   {loading
-                    ? 'Analyse läuft ...'
-                    : 'CV analysieren'}
+                    ? t("Analyse läuft ...")
+                    : t("CV analysieren")}
                 </button>
 
               </form>
@@ -1221,7 +1236,7 @@ export default function App() {
                 <section className="results">
 
                   <div className="score-card">
-                    <h2>Übereinstimmung</h2>
+                    <h2>{t("Übereinstimmung")}</h2>
 
                     <div className="score">
                       {result.matchScore}
@@ -1234,11 +1249,11 @@ export default function App() {
                   </div>
 
                   <div className="card">
-                    <h3>Passende Kompetenzen</h3>
+                    <h3>{t("Passende Kompetenzen")}</h3>
 
                     {result.matchingSkills?.length === 0 && (
                       <p>
-                        Keine passenden Kompetenzen gefunden.
+                        {t("Keine passenden Kompetenzen gefunden.")}
                       </p>
                     )}
 
@@ -1255,10 +1270,10 @@ export default function App() {
                   </div>
 
                   <div className="card">
-                    <h3>Mögliche Lücken</h3>
+                    <h3>{t("Mögliche Lücken")}</h3>
 
                     {result.gaps?.length === 0 && (
-                      <p>Keine Lücken gefunden.</p>
+                      <p>{t("Keine Lücken gefunden.")}</p>
                     )}
 
                     <ul>
@@ -1274,7 +1289,7 @@ export default function App() {
                   </div>
 
                   <div className="card">
-                    <h3>Ideen zur Verbesserung</h3>
+                    <h3>{t("Ideen zur Verbesserung")}</h3>
 
                     <ul>
                       {result.suggestions?.map((s, i) => (
@@ -1300,11 +1315,10 @@ export default function App() {
 
                 <div>
 
-                  <h1>Mein CV-Profil</h1>
+                  <h1>{t("Mein CV-Profil")}</h1>
 
                   <p>
-                    Extrahiere deine Lebenslaufdaten und verwalte
-                    dein persönliches Karriereprofil.
+                    {t("Extrahiere deine Lebenslaufdaten und verwalte dein persönliches Karriereprofil.")}
                   </p>
                 </div>
 
@@ -1313,10 +1327,10 @@ export default function App() {
               {profiles.length > 0 && (
                 <section className="card profile-list-card">
                   <div className="profile-section-heading">
-                    <h2>Meine Profile</h2>
+                    <h2>{t("Meine Profile")}</h2>
 
                     {(profilesLoading || profileOpening) && (
-                      <span className="profile-list-meta">Wird geladen ...</span>
+                      <span className="profile-list-meta">{t("Wird geladen ...")}</span>
                     )}
                   </div>
 
@@ -1332,10 +1346,10 @@ export default function App() {
                           className={`profile-list-item ${isOpen ? 'open' : ''}`}
                         >
                           <div className="profile-list-main">
-                            <strong>{item.fullName || 'Ohne Namen'}</strong>
+                            <strong>{item.fullName || t("Ohne Namen")}</strong>
 
                             <span className="profile-list-meta">
-                              {formatDateTime(item.createdAt)}, Profil #{item.id}
+                              {formatDateTime(item.createdAt)}{t(", Profil #")}{item.id}
                             </span>
                           </div>
 
@@ -1346,15 +1360,15 @@ export default function App() {
                                 : 'planned'
                             }`}
                           >
-                            {REVIEW_STATUS_LABELS[item.reviewStatus] ||
-                              'Unbekannt'}
+                            {t(REVIEW_STATUS_LABELS[item.reviewStatus]) ||
+                              t("Unbekannt")}
                           </span>
 
                           <div className="profile-list-actions">
                             {askDelete ? (
                               <>
                                 <span className="profile-list-question">
-                                  Endgültig löschen?
+                                  {t("Endgültig löschen?")}
                                 </span>
 
                                 <button
@@ -1363,7 +1377,7 @@ export default function App() {
                                   onClick={() => deleteProfile(item.id)}
                                   disabled={deleting}
                                 >
-                                  {deleting ? 'Wird gelöscht ...' : 'Ja, löschen'}
+                                  {deleting ? t("Wird gelöscht ...") : t("Ja, löschen")}
                                 </button>
 
                                 <button
@@ -1372,14 +1386,14 @@ export default function App() {
                                   onClick={() => setPendingDeleteId(null)}
                                   disabled={deleting}
                                 >
-                                  Abbrechen
+                                  {t("Abbrechen")}
                                 </button>
                               </>
                             ) : (
                               <>
                                 {isOpen ? (
                                   <span className="profile-list-open">
-                                    Geöffnet
+                                    {t("Geöffnet")}
                                   </span>
                                 ) : (
                                   <button
@@ -1388,7 +1402,7 @@ export default function App() {
                                     onClick={() => openProfile(item.id)}
                                     disabled={profileOpening || editingProfile}
                                   >
-                                    Öffnen
+                                    {t("Öffnen")}
                                   </button>
                                 )}
 
@@ -1398,7 +1412,7 @@ export default function App() {
                                   onClick={() => setPendingDeleteId(item.id)}
                                   disabled={editingProfile}
                                 >
-                                  Löschen
+                                  {t("Löschen")}
                                 </button>
                               </>
                             )}
@@ -1417,8 +1431,8 @@ export default function App() {
 
                 <label className="label">
                   {profiles.length > 0
-                    ? 'Neuen Lebenslauf als PDF hochladen'
-                    : 'Lebenslauf als PDF hochladen'}
+                    ? t("Neuen Lebenslauf als PDF hochladen")
+                    : t("Lebenslauf als PDF hochladen")}
 
                   <input
                     key={fileInputKey}
@@ -1434,7 +1448,7 @@ export default function App() {
 
                 {profileFile && (
                   <p className="file-selected">
-                    Ausgewählt: {profileFile.name}
+                    {t("Ausgewählt:")}{' '}{profileFile.name}
                   </p>
                 )}
 
@@ -1444,8 +1458,8 @@ export default function App() {
                   className="primary-button"
                 >
                   {profileLoading
-                    ? 'Lebenslauf wird analysiert ...'
-                    : 'CV-Profil extrahieren'}
+                    ? t("Lebenslauf wird analysiert ...")
+                    : t("CV-Profil extrahieren")}
                 </button>
 
               </form>
@@ -1462,8 +1476,8 @@ export default function App() {
                     <div className="profile-section-heading profile-card-heading">
                       <h2>
                         {editingProfile
-                          ? 'CV-Profil bearbeiten'
-                          : 'Extrahiertes CV-Profil'}
+                          ? t("CV-Profil bearbeiten")
+                          : t("Extrahiertes CV-Profil")}
                       </h2>
 
                       {!editingProfile && (
@@ -1472,19 +1486,19 @@ export default function App() {
                           className="module-link"
                           onClick={startProfileEdit}
                         >
-                          Profil bearbeiten
+                          {t("Profil bearbeiten")}
                         </button>
                       )}
                     </div>
 
                     <p>
-                      <strong>Status:</strong>{' '}
+                      <strong>{t("Status:")}</strong>{' '}
                       <span
                         className={`module-status ${
                           profileConfirmed ? 'available' : 'planned'
                         }`}
                       >
-                        {REVIEW_STATUS_LABELS[profileData.reviewStatus] ||
+                        {t(REVIEW_STATUS_LABELS[profileData.reviewStatus]) ||
                           profileData.reviewStatus}
                       </span>
                     </p>
@@ -1492,10 +1506,7 @@ export default function App() {
                     {editingProfile ? (
                       <>
                         <p className="editor-hint">
-                          Korrigiere oder ergänze alle Angaben, die die KI aus
-                          deinem Lebenslauf übernommen hat. Entferne alles, was
-                          nicht stimmt. Nach dem Speichern musst du das Profil
-                          erneut bestätigen.
+                          {t("Korrigiere oder ergänze alle Angaben, die die KI aus deinem Lebenslauf übernommen hat. Entferne alles, was nicht stimmt. Nach dem Speichern musst du das Profil erneut bestätigen.")}
                         </p>
 
                         <ProfileEditor
@@ -1512,8 +1523,8 @@ export default function App() {
                             disabled={profileSaving || hasPersonalInfoErrors}
                           >
                             {profileSaving
-                              ? 'Wird gespeichert ...'
-                              : 'Profil speichern'}
+                              ? t("Wird gespeichert ...")
+                              : t("Profil speichern")}
                           </button>
 
                           <button
@@ -1522,46 +1533,46 @@ export default function App() {
                             onClick={cancelProfileEdit}
                             disabled={profileSaving}
                           >
-                            Abbrechen
+                            {t("Abbrechen")}
                           </button>
                         </div>
                       </>
                     ) : (
                       <>
-                        <h3>Persönliche Informationen</h3>
+                        <h3>{t("Persönliche Informationen")}</h3>
 
                         <p>
-                          <strong>Name:</strong>{' '}
+                          <strong>{t("Name:")}</strong>{' '}
                           {profileData.personalInfo?.fullName ||
-                            'Nicht angegeben'}
+                            t("Nicht angegeben")}
                         </p>
 
                         <p>
-                          <strong>E-Mail:</strong>{' '}
+                          <strong>{t("E-Mail:")}</strong>{' '}
                           {profileData.personalInfo?.email ||
-                            'Nicht angegeben'}
+                            t("Nicht angegeben")}
                         </p>
 
                         <p>
-                          <strong>Telefon:</strong>{' '}
+                          <strong>{t("Telefon:")}</strong>{' '}
                           {profileData.personalInfo?.phone ||
-                            'Nicht angegeben'}
+                            t("Nicht angegeben")}
                         </p>
 
                         <p>
-                          <strong>Standort:</strong>{' '}
+                          <strong>{t("Standort:")}</strong>{' '}
                           {profileData.personalInfo?.location ||
-                            'Nicht angegeben'}
+                            t("Nicht angegeben")}
                         </p>
 
-                    <h3>Berufliches Profil</h3>
+                    <h3>{t("Berufliches Profil")}</h3>
 
                     <p>
                       {profileData.professionalSummary ||
-                        'Nicht angegeben'}
+                        t("Nicht angegeben")}
                     </p>
 
-                    <h3>Technische Kompetenzen</h3>
+                    <h3>{t("Technische Kompetenzen")}</h3>
 
                     {profileData.skills?.length > 0 ? (
                       <ul>
@@ -1570,10 +1581,10 @@ export default function App() {
                         ))}
                       </ul>
                     ) : (
-                      <p>Keine Kompetenzen extrahiert.</p>
+                      <p>{t("Keine Kompetenzen extrahiert.")}</p>
                     )}
 
-                    <h3>Berufserfahrung</h3>
+                    <h3>{t("Berufserfahrung")}</h3>
 
                     {profileData.experiences?.length > 0 ? (
                       profileData.experiences.map(
@@ -1581,14 +1592,14 @@ export default function App() {
                           <div key={index}>
                             <strong>
                               {experience.position ||
-                                'Position nicht angegeben'}
+                                t("Position nicht angegeben")}
                             </strong>
 
                             <p>{experience.company}</p>
 
                             <p>
                               {experience.startDate} –{' '}
-                              {experience.endDate || 'Heute'}
+                              {experience.endDate || t("Heute")}
                             </p>
 
                             <ul>
@@ -1601,7 +1612,7 @@ export default function App() {
 
                             {experience.technologies?.length > 0 && (
                               <p>
-                                <strong>Technologien:</strong>{' '}
+                                <strong>{t("Technologien:")}</strong>{' '}
                                 {experience.technologies.join(', ')}
                               </p>
                             )}
@@ -1609,10 +1620,10 @@ export default function App() {
                         )
                       )
                     ) : (
-                      <p>Keine Berufserfahrung extrahiert.</p>
+                      <p>{t("Keine Berufserfahrung extrahiert.")}</p>
                     )}
 
-                    <h3>Ausbildung</h3>
+                    <h3>{t("Ausbildung")}</h3>
 
                     {profileData.education?.length > 0 ? (
                       profileData.education.map((item, index) => (
@@ -1626,10 +1637,10 @@ export default function App() {
                         </div>
                       ))
                     ) : (
-                      <p>Keine Ausbildung extrahiert.</p>
+                      <p>{t("Keine Ausbildung extrahiert.")}</p>
                     )}
 
-                    <h3>Zertifizierungen</h3>
+                    <h3>{t("Zertifizierungen")}</h3>
 
                     {profileData.certifications?.length > 0 ? (
                       <ul>
@@ -1644,10 +1655,10 @@ export default function App() {
                         )}
                       </ul>
                     ) : (
-                      <p>Keine Zertifizierungen extrahiert.</p>
+                      <p>{t("Keine Zertifizierungen extrahiert.")}</p>
                     )}
 
-                    <h3>Weiterbildungen</h3>
+                    <h3>{t("Weiterbildungen")}</h3>
 
                     {profileData.trainings?.length > 0 ? (
                       profileData.trainings.map(
@@ -1669,10 +1680,10 @@ export default function App() {
                         )
                       )
                     ) : (
-                      <p>Keine Weiterbildungen extrahiert.</p>
+                      <p>{t("Keine Weiterbildungen extrahiert.")}</p>
                     )}
 
-                    <h3>Sprachkenntnisse</h3>
+                    <h3>{t("Sprachkenntnisse")}</h3>
 
                     {profileData.languages?.length > 0 ? (
                       <ul>
@@ -1685,7 +1696,7 @@ export default function App() {
                         )}
                       </ul>
                     ) : (
-                      <p>Keine Sprachkenntnisse extrahiert.</p>
+                      <p>{t("Keine Sprachkenntnisse extrahiert.")}</p>
                     )}
                       </>
                     )}
@@ -1697,12 +1708,10 @@ export default function App() {
                       <div className="info-icon">✓</div>
 
                       <div>
-                        <h3>Profil bestätigt</h3>
+                        <h3>{t("Profil bestätigt")}</h3>
 
                         <p>
-                          Du hast die Angaben geprüft. Anschreiben werden
-                          ausschließlich aus diesem Profil erstellt. Wenn du
-                          etwas änderst, musst du das Profil erneut bestätigen.
+                          {t("Du hast die Angaben geprüft. Anschreiben werden ausschließlich aus diesem Profil erstellt. Wenn du etwas änderst, musst du das Profil erneut bestätigen.")}
                         </p>
 
                         <button
@@ -1710,7 +1719,7 @@ export default function App() {
                           className="primary-button confirm-action"
                           onClick={() => setActivePage('cover-letter')}
                         >
-                          Anschreiben erstellen
+                          {t("Anschreiben erstellen")}
                         </button>
                       </div>
                     </div>
@@ -1719,13 +1728,10 @@ export default function App() {
                       <div className="info-icon">i</div>
 
                       <div>
-                        <h3>Prüfe dein Profil und bestätige es</h3>
+                        <h3>{t("Prüfe dein Profil und bestätige es")}</h3>
 
                         <p>
-                          Die KI hat einen ersten Entwurf erstellt. Prüfe alle
-                          Angaben sorgfältig. Anschreiben werden nur aus einem
-                          bestätigten Profil erstellt, damit sie keine
-                          falschen Angaben über dich enthalten.
+                          {t("Die KI hat einen ersten Entwurf erstellt. Prüfe alle Angaben sorgfältig. Anschreiben werden nur aus einem bestätigten Profil erstellt, damit sie keine falschen Angaben über dich enthalten.")}
                         </p>
 
                         <button
@@ -1735,13 +1741,13 @@ export default function App() {
                           disabled={profileConfirming || editingProfile}
                         >
                           {profileConfirming
-                            ? 'Wird bestätigt ...'
-                            : 'Profil bestätigen'}
+                            ? t("Wird bestätigt ...")
+                            : t("Profil bestätigen")}
                         </button>
 
                         {editingProfile && (
                           <p className="confirm-hint">
-                            Speichere oder verwirf zuerst deine Änderungen.
+                            {t("Speichere oder verwirf zuerst deine Änderungen.")}
                           </p>
                         )}
                       </div>
@@ -1760,12 +1766,10 @@ export default function App() {
               <section className="welcome-section">
                 <div>
 
-                  <h1>Anforderungen</h1>
+                  <h1>{t("Anforderungen")}</h1>
 
                   <p>
-                    Erkenne Pflicht- und optionale Anforderungen einer
-                    Stellenanzeige. Jede Anforderung ist mit einem Zitat aus
-                    der Anzeige belegt.
+                    {t("Erkenne Pflicht- und optionale Anforderungen einer Stellenanzeige. Jede Anforderung ist mit einem Zitat aus der Anzeige belegt.")}
                   </p>
                 </div>
               </section>
@@ -1775,20 +1779,20 @@ export default function App() {
                 className="card analyzer-form"
               >
                 <label className="label">
-                  Stellenanzeige
+                  {t("Stellenanzeige")}
 
                   <textarea
                     rows={10}
                     value={reqJobAd}
                     onChange={(e) => setReqJobAd(e.target.value)}
                     maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
-                    placeholder="Füge hier den vollständigen Text der Stellenanzeige ein..."
+                    placeholder={t("Füge hier den vollständigen Text der Stellenanzeige ein...")}
                     className="textarea"
                   />
 
                   <span className="char-counter">
-                    {reqJobAd.length.toLocaleString('de-DE')} /{' '}
-                    {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString('de-DE')} Zeichen
+                    {reqJobAd.length.toLocaleString(locale())} /{' '}
+                    {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString(locale())}{' '}{t("Zeichen")}
                   </span>
                 </label>
 
@@ -1798,8 +1802,8 @@ export default function App() {
                   className="primary-button"
                 >
                   {reqLoading
-                    ? 'Anforderungen werden erkannt ...'
-                    : 'Anforderungen erkennen'}
+                    ? t("Anforderungen werden erkannt ...")
+                    : t("Anforderungen erkennen")}
                 </button>
               </form>
 
@@ -1810,7 +1814,7 @@ export default function App() {
                   <div className="card">
                     <div className="profile-section-heading">
                       <h2>
-                        {reqResult.jobTitle || 'Erkannte Anforderungen'}
+                        {reqResult.jobTitle || t("Erkannte Anforderungen")}
                         {reqResult.company && (
                           <span className="requirement-company">
                             {', '}{reqResult.company}
@@ -1824,7 +1828,7 @@ export default function App() {
                           className="module-link"
                           onClick={applyRequirementsToCoverLetter}
                         >
-                          Anschreiben erstellen
+                          {t("Anschreiben erstellen")}
                         </button>
                       )}
                     </div>
@@ -1833,24 +1837,23 @@ export default function App() {
 
                     {reqResult.discardedWithoutEvidence > 0 && (
                       <p className="requirement-discarded">
-                        {reqResult.discardedWithoutEvidence}{' '}
                         {reqResult.discardedWithoutEvidence === 1
-                          ? 'Anforderung wurde verworfen, weil ihr Zitat'
-                          : 'Anforderungen wurden verworfen, weil ihr Zitat'}{' '}
-                        nicht in der Anzeige vorkommt.
+                          ? t('1 Anforderung wurde verworfen, weil ihr Zitat nicht in der Anzeige vorkommt.')
+                          : t('{count} Anforderungen wurden verworfen, weil ihr Zitat nicht in der Anzeige vorkommt.', {
+                              count: reqResult.discardedWithoutEvidence,
+                            })}
                       </p>
                     )}
 
                     {!profileConfirmed && (
                       <p className="requirement-discarded">
-                        Für ein Anschreiben mit diesen Anforderungen bestätige
-                        zuerst dein CV-Profil.{' '}
+                        {t("Für ein Anschreiben mit diesen Anforderungen bestätige zuerst dein CV-Profil.")}{' '}
                         <button
                           type="button"
                           className="text-button"
                           onClick={() => setActivePage('profile')}
                         >
-                          Zum CV-Profil
+                          {t("Zum CV-Profil")}
                         </button>
                       </p>
                     )}
@@ -1865,16 +1868,15 @@ export default function App() {
             <>
               <section className="welcome-section">
                 <div>
-                  <h1>Konto</h1>
-                  <p>Angemeldet als {user?.email}.</p>
+                  <h1>{t("Konto")}</h1>
+                  <p>{t("Angemeldet als")}{' '}{user?.email}.</p>
                 </div>
               </section>
 
               <form className="card analyzer-form" onSubmit={handleDeleteAccount}>
-                <h2>Konto löschen</h2>
+                <h2>{t("Konto löschen")}</h2>
                 <p className="editor-hint">
-                  Löscht dein Konto und alle gespeicherten CV-Profile endgültig.
-                  Das lässt sich nicht rückgängig machen.
+                  {t("Löscht dein Konto und alle gespeicherten CV-Profile endgültig. Das lässt sich nicht rückgängig machen.")}
                 </p>
 
                 <label className="language-choice">
@@ -1883,11 +1885,11 @@ export default function App() {
                     checked={deleteConfirmed}
                     onChange={(e) => setDeleteConfirmed(e.target.checked)}
                   />
-                  Ich möchte mein Konto und alle Profile löschen.
+                  {t("Ich möchte mein Konto und alle Profile löschen.")}
                 </label>
 
                 <label className="label" htmlFor="delete-password">
-                  Passwort zur Bestätigung
+                  {t("Passwort zur Bestätigung")}
                   <input
                     id="delete-password"
                     className="text-input"
@@ -1906,7 +1908,7 @@ export default function App() {
                   className="primary-button danger-button"
                   disabled={deleteLoading || !deleteConfirmed || !deletePassword}
                 >
-                  {deleteLoading ? 'Konto wird gelöscht …' : 'Konto endgültig löschen'}
+                  {deleteLoading ? t("Konto wird gelöscht …") : t("Konto endgültig löschen")}
                 </button>
               </form>
 
@@ -1921,11 +1923,10 @@ export default function App() {
               <section className="welcome-section">
                 <div>
 
-                  <h1>Anschreiben</h1>
+                  <h1>{t("Anschreiben")}</h1>
 
                   <p>
-                    Erstelle ein individuelles Anschreiben aus deinem
-                    bestätigten CV-Profil und einer Stellenanzeige.
+                    {t("Erstelle ein individuelles Anschreiben aus deinem bestätigten CV-Profil und einer Stellenanzeige.")}
                   </p>
                 </div>
               </section>
@@ -1935,11 +1936,10 @@ export default function App() {
                   <div className="info-icon">i</div>
 
                   <div>
-                    <h3>Noch kein CV-Profil</h3>
+                    <h3>{t("Noch kein CV-Profil")}</h3>
 
                     <p>
-                      Lade zuerst deinen Lebenslauf hoch, prüfe das
-                      extrahierte Profil und bestätige es.
+                      {t("Lade zuerst deinen Lebenslauf hoch, prüfe das extrahierte Profil und bestätige es.")}
                     </p>
 
                     <button
@@ -1947,7 +1947,7 @@ export default function App() {
                       className="module-link"
                       onClick={() => setActivePage('profile')}
                     >
-                      Zu meinem CV-Profil
+                      {t("Zu meinem CV-Profil")}
                     </button>
                   </div>
                 </div>
@@ -1958,11 +1958,10 @@ export default function App() {
                   <div className="info-icon">!</div>
 
                   <div>
-                    <h3>Profil noch nicht bestätigt</h3>
+                    <h3>{t("Profil noch nicht bestätigt")}</h3>
 
                     <p>
-                      Anschreiben werden nur aus einem bestätigten Profil
-                      erstellt. Prüfe deine Angaben und bestätige das Profil.
+                      {t("Anschreiben werden nur aus einem bestätigten Profil erstellt. Prüfe deine Angaben und bestätige das Profil.")}
                     </p>
 
                     <button
@@ -1970,7 +1969,7 @@ export default function App() {
                       className="module-link"
                       onClick={() => setActivePage('profile')}
                     >
-                      Profil prüfen und bestätigen
+                      {t("Profil prüfen und bestätigen")}
                     </button>
                   </div>
                 </div>
@@ -1982,28 +1981,28 @@ export default function App() {
                   className="card analyzer-form"
                 >
                   <p className="cover-profile-line">
-                    <strong>Profil:</strong>{' '}
+                    <strong>{t("Profil:")}</strong>{' '}
                     {profileData?.personalInfo?.fullName || `#${profileId}`}{' '}
                     <span className="module-status available">
-                      {REVIEW_STATUS_LABELS.CONFIRMED}
+                      {t(REVIEW_STATUS_LABELS.CONFIRMED)}
                     </span>
                   </p>
 
                   <label className="label">
-                    Stellenanzeige
+                    {t("Stellenanzeige")}
 
                     <textarea
                       rows={10}
                       value={coverJobAd}
                       onChange={(e) => setCoverJobAd(e.target.value)}
                       maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
-                      placeholder="Füge hier den vollständigen Text der Stellenanzeige ein..."
+                      placeholder={t("Füge hier den vollständigen Text der Stellenanzeige ein...")}
                       className="textarea"
                     />
 
                     <span className="char-counter">
-                      {coverJobAd.length.toLocaleString('de-DE')} /{' '}
-                      {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString('de-DE')} Zeichen
+                      {coverJobAd.length.toLocaleString(locale())} /{' '}
+                      {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString(locale())}{' '}{t("Zeichen")}
                     </span>
                   </label>
 
@@ -2011,9 +2010,7 @@ export default function App() {
                     {coverRequirementsCurrent ? (
                       <details>
                         <summary>
-                          ✓ {coverRequirements.length} Anforderungen erkannt – das
-                          Anschreiben geht gezielt auf die Pflichtanforderungen ein,
-                          die dein Profil belegt.
+                          ✓ {coverRequirements.length}{' '}{t("Anforderungen erkannt – das Anschreiben geht gezielt auf die Pflichtanforderungen ein, die dein Profil belegt.")}
                         </summary>
 
                         <RequirementList requirements={coverRequirements} compact />
@@ -2027,21 +2024,21 @@ export default function App() {
                           disabled={coverRequirementsLoading || !coverJobAd.trim()}
                         >
                           {coverRequirementsLoading
-                            ? 'Anforderungen werden erkannt ...'
-                            : 'Anforderungen erkennen'}
+                            ? t("Anforderungen werden erkannt ...")
+                            : t("Anforderungen erkennen")}
                         </button>
 
                         <span className="cover-requirements-hint">
                           {coverRequirements
-                            ? 'Die Anzeige wurde geändert. Erkenne die Anforderungen erneut.'
-                            : 'Damit spricht das Anschreiben Pflichtanforderungen wie Abschluss oder Sprachniveau gezielt an.'}
+                            ? t("Die Anzeige wurde geändert. Erkenne die Anforderungen erneut.")
+                            : t("Damit spricht das Anschreiben Pflichtanforderungen wie Abschluss oder Sprachniveau gezielt an.")}
                         </span>
                       </>
                     )}
                   </div>
 
                   <fieldset className="language-choice">
-                    <legend>Sprache des Anschreibens</legend>
+                    <legend>{t("Sprache des Anschreibens")}</legend>
 
                     <label>
                       <input
@@ -2051,7 +2048,7 @@ export default function App() {
                         checked={coverLanguage === 'de'}
                         onChange={() => setCoverLanguage('de')}
                       />
-                      Deutsch
+                      {t("Deutsch")}
                     </label>
 
                     <label>
@@ -2062,7 +2059,7 @@ export default function App() {
                         checked={coverLanguage === 'en'}
                         onChange={() => setCoverLanguage('en')}
                       />
-                      Englisch
+                      {t("Englisch")}
                     </label>
                   </fieldset>
 
@@ -2072,14 +2069,13 @@ export default function App() {
                     className="primary-button"
                   >
                     {coverLoading
-                      ? 'Anschreiben wird erstellt ...'
-                      : 'Anschreiben erstellen'}
+                      ? t("Anschreiben wird erstellt ...")
+                      : t("Anschreiben erstellen")}
                   </button>
 
                   {coverLoading && (
                     <p className="cover-requirements-hint">
-                      Entwurf, Faktencheck und Korrektur können zusammen bis
-                      zu zwei Minuten dauern.
+                      {t("Entwurf, Faktencheck und Korrektur können zusammen bis zu zwei Minuten dauern.")}
                     </p>
                   )}
                 </form>
@@ -2091,14 +2087,14 @@ export default function App() {
                 <section className="results">
                   <div className="card">
                     <div className="profile-section-heading">
-                      <h2>Dein Anschreiben</h2>
+                      <h2>{t("Dein Anschreiben")}</h2>
 
                       <button
                         type="button"
                         className="module-link"
                         onClick={copyCoverLetter}
                       >
-                        {coverCopied ? 'Kopiert' : 'Text kopieren'}
+                        {coverCopied ? t("Kopiert") : t("Text kopieren")}
                       </button>
                     </div>
 
@@ -2110,20 +2106,18 @@ export default function App() {
                         setCoverLetter(e.target.value);
                         setCoverCopied(false);
                       }}
-                      aria-label="Erstelltes Anschreiben"
+                      aria-label={t("Erstelltes Anschreiben")}
                     />
 
                     <div className="pdf-export">
-                      <h3>Als PDF speichern</h3>
+                      <h3>{t("Als PDF speichern")}</h3>
                       <p className="cover-requirements-hint">
-                        Oben stehen dein Name und deine Kontaktdaten aus dem
-                        Profil, darunter der Betreff, am Ende Ort und Datum.
-                        Änderungen im Textfeld kommen mit ins PDF.
+                        {t("Oben stehen dein Name und deine Kontaktdaten aus dem Profil, darunter der Betreff, am Ende Ort und Datum. Änderungen im Textfeld kommen mit ins PDF.")}
                       </p>
 
                       <div className="editor-grid">
                         <label className="label editor-field half">
-                          Betreff
+                          {t("Betreff")}
                           <input
                             className="text-input"
                             type="text"
@@ -2134,7 +2128,7 @@ export default function App() {
                         </label>
 
                         <label className="label editor-field half">
-                          Ort
+                          {t("Ort")}
                           <input
                             className="text-input"
                             type="text"
@@ -2151,7 +2145,7 @@ export default function App() {
                         onClick={downloadCoverLetterPdf}
                         disabled={coverPdfLoading || !coverLetter.trim()}
                       >
-                        {coverPdfLoading ? 'PDF wird erstellt …' : 'PDF herunterladen'}
+                        {coverPdfLoading ? t("PDF wird erstellt …") : t("PDF herunterladen")}
                       </button>
 
                       {coverPdfError && (
@@ -2165,13 +2159,10 @@ export default function App() {
                       <div className="info-icon">✓</div>
 
                       <div>
-                        <h3>Automatisch korrigiert</h3>
+                        <h3>{t("Automatisch korrigiert")}</h3>
 
                         <p>
-                          Diese Stellen aus dem ersten Entwurf wurden
-                          umformuliert oder entfernt, weil dein Profil sie
-                          nicht belegt oder sie nach Floskel klangen.
-                          Prüfe, ob der Text an diesen Stellen noch passt.
+                          {t("Diese Stellen aus dem ersten Entwurf wurden umformuliert oder entfernt, weil dein Profil sie nicht belegt oder sie nach Floskel klangen. Prüfe, ob der Text an diesen Stellen noch passt.")}
                         </p>
 
                         <ul>
@@ -2188,13 +2179,10 @@ export default function App() {
                       <div className="info-icon">!</div>
 
                       <div>
-                        <h3>Diese Angaben bitte prüfen</h3>
+                        <h3>{t("Diese Angaben bitte prüfen")}</h3>
 
                         <p>
-                          Diese Stellen sind nicht durch dein bestätigtes
-                          Profil belegt, sagen etwas in deinem Namen zu oder
-                          klingen nach Floskel. Behalte sie nur, wenn sie
-                          stimmen und du sie im Gespräch vertreten kannst.
+                          {t("Diese Stellen sind nicht durch dein bestätigtes Profil belegt, sagen etwas in deinem Namen zu oder klingen nach Floskel. Behalte sie nur, wenn sie stimmen und du sie im Gespräch vertreten kannst.")}
                         </p>
 
                         <ul>
@@ -2210,13 +2198,10 @@ export default function App() {
                     <div className="info-icon">i</div>
 
                     <div>
-                      <h3>Vor dem Versenden prüfen</h3>
+                      <h3>{t("Vor dem Versenden prüfen")}</h3>
 
                       <p>
-                        Der Text ist ein KI-Entwurf auf Basis deines Profils.
-                        Lies ihn vollständig und passe ihn an. Kennst du
-                        eine Ansprechperson, ersetze die Anrede. Datum und
-                        Kontaktdaten setzt das PDF selbst.
+                        {t("Der Text ist ein KI-Entwurf auf Basis deines Profils. Lies ihn vollständig und passe ihn an. Kennst du eine Ansprechperson, ersetze die Anrede. Datum und Kontaktdaten setzt das PDF selbst.")}
                       </p>
                     </div>
                   </div>
