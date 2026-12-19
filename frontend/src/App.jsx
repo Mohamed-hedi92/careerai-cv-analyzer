@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import './App.css';
 import Auth from './Auth';
-import { API_BASE_URL, apiFetch, SESSION_EXPIRED_EVENT } from './api';
+import { API_BASE_URL, apiFetch, endSession, SESSION_EXPIRED_EVENT } from './api';
 import Privacy from './Privacy';
 import ProfileEditor from './ProfileEditor';
 import RequirementList from './RequirementList';
@@ -290,6 +290,10 @@ export default function App() {
 
   // Benutzerbezogene Daten aus dem Frontend zurücksetzen (Abmelden, abgelaufene Sitzung)
   function resetUserData() {
+    // Requests still running belong to the old session: cancel them and
+    // drop their answers, so none of it reaches the next user.
+    endSession();
+
     setActivePage('dashboard');
 
     setFile(null);
@@ -307,7 +311,7 @@ export default function App() {
     setPendingDeleteId(null);
 
     setCoverJobAd('');
-    setCoverLanguage('de');
+    setCoverLanguage(getLanguage());
     setCoverLetter('');
     setCoverError('');
     setCoverCopied(false);
@@ -319,6 +323,30 @@ export default function App() {
     setReqJobAd('');
     setReqResult(null);
     setReqError('');
+
+    // Fields the next user would otherwise inherit (subject line, PDF name)
+    setCoverJobTitle('');
+    setCoverCompany('');
+    setCoverSubject('');
+    setCoverPlace('');
+    setCoverPdfError('');
+    setDeletePassword('');
+    setDeleteConfirmed(false);
+    setDeleteError('');
+    setFileInputKey((key) => key + 1);
+
+    // Dropped requests never reach their finally: reset the busy flags here.
+    setLoading(false);
+    setProfileLoading(false);
+    setProfileSaving(false);
+    setProfileConfirming(false);
+    setProfilesLoading(false);
+    setProfileOpening(false);
+    setDeletingProfileId(null);
+    setCoverLoading(false);
+    setCoverPdfLoading(false);
+    setCoverRequirementsLoading(false);
+    setReqLoading(false);
   }
 
   // Benutzer abmelden
