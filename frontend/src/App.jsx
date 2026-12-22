@@ -9,6 +9,7 @@ import RequirementList from './RequirementList';
 import { normalizeProfileDraft, validatePersonalInfo } from './profileModel';
 import ChangePassword from './ChangePassword';
 import FilePicker from './FilePicker';
+import JobAdField from './JobAdField';
 import ResetPassword from './ResetPassword';
 import { clearResetTokenFromUrl, readResetToken } from './resetLink';
 import LanguageSwitch from './LanguageSwitch';
@@ -144,9 +145,14 @@ export default function App() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
+  // Eine Stellenanzeige für Analyse, Anforderungen und Anschreiben:
+  // einmal einfügen, auf allen drei Seiten verwenden.
+  const [jobAd, setJobAd] = useState('');
+
   // CV Analyzer
   const [file, setFile] = useState(null);
-  const [jobAd, setJobAd] = useState('');
+  // Mit bestätigtem Profil analysiert die App das Profil; ein PDF ist dann optional.
+  const [analyzeWithPdf, setAnalyzeWithPdf] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -171,7 +177,6 @@ export default function App() {
   const [deletingProfileId, setDeletingProfileId] = useState(null);
 
   // Cover Letter
-  const [coverJobAd, setCoverJobAd] = useState('');
   const [coverLanguage, setCoverLanguage] = useState(getLanguage);
   const [coverLetter, setCoverLetter] = useState('');
   const [coverLoading, setCoverLoading] = useState(false);
@@ -192,7 +197,6 @@ export default function App() {
   const [coverRequirementsLoading, setCoverRequirementsLoading] = useState(false);
 
   // Job Requirement Extractor
-  const [reqJobAd, setReqJobAd] = useState('');
   const [reqResult, setReqResult] = useState(null);
   const [reqLoading, setReqLoading] = useState(false);
   const [reqError, setReqError] = useState('');
@@ -209,9 +213,12 @@ export default function App() {
     (coverLoading && t("Anschreiben wird erstellt. Das kann bis zu zwei Minuten dauern.")) ||
     '';
 
+  // Erkannte Anforderungen gelten auf beiden Seiten, solange die Anzeige gleich bleibt.
   const coverRequirementsCurrent =
     Array.isArray(coverRequirements) &&
-    coverRequirementsAd === coverJobAd.trim();
+    coverRequirementsAd === jobAd.trim();
+
+  const analyzeWithProfile = Boolean(profileId && profileConfirmed && !analyzeWithPdf);
 
   const personalInfoErrors = editingProfile
     ? validatePersonalInfo(profileDraft?.personalInfo || {})
@@ -316,6 +323,7 @@ export default function App() {
 
     setFile(null);
     setJobAd('');
+    setAnalyzeWithPdf(false);
     setResult(null);
     setError('');
 
@@ -328,7 +336,6 @@ export default function App() {
     setProfiles([]);
     setPendingDeleteId(null);
 
-    setCoverJobAd('');
     setCoverLanguage(getLanguage());
     setCoverLetter('');
     setCoverError('');
@@ -338,7 +345,6 @@ export default function App() {
     setCoverRequirements(null);
     setCoverRequirementsAd('');
 
-    setReqJobAd('');
     setReqResult(null);
     setReqError('');
 
@@ -437,7 +443,7 @@ export default function App() {
     setError('');
     setResult(null);
 
-    if (!file) {
+    if (!analyzeWithProfile && !file) {
       setError(t("Bitte lade deinen Lebenslauf als PDF hoch."));
       return;
     }
@@ -448,7 +454,11 @@ export default function App() {
     }
 
     const formData = new FormData();
-    formData.append('cv', file);
+    if (analyzeWithProfile) {
+      formData.append('profileId', profileId);
+    } else {
+      formData.append('cv', file);
+    }
     formData.append('jobAd', jobAd);
 
     setLoading(true);
@@ -740,7 +750,7 @@ export default function App() {
     setReqError('');
     setReqResult(null);
 
-    const jobAdvertisement = reqJobAd.trim();
+    const jobAdvertisement = jobAd.trim();
 
     if (!jobAdvertisement) {
       setReqError(t("Bitte füge die Stellenanzeige ein."));
@@ -750,7 +760,7 @@ export default function App() {
     setReqLoading(true);
 
     try {
-      setReqResult(await requestRequirements(jobAdvertisement));
+      storeRequirements(await requestRequirements(jobAdvertisement), jobAdvertisement);
     } catch (err) {
       setReqError(err.message || t("Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal."));
     } finally {
@@ -758,25 +768,19 @@ export default function App() {
     }
   }
 
-  // Ergebnis des Extractors für das Anschreiben übernehmen
-  function applyRequirementsToCoverLetter() {
-    const jobAdvertisement = reqJobAd.trim();
-
-    setCoverJobAd(jobAdvertisement);
-    setCoverRequirements(reqResult?.requirements || []);
-    setCoverJobTitle(reqResult?.jobTitle || '');
-    setCoverCompany(reqResult?.company || '');
+  // Erkannte Anforderungen für beide Seiten merken (Anforderungen und Anschreiben),
+  // damit dieselbe Anzeige nur einmal an die KI geht.
+  function storeRequirements(data, jobAdvertisement) {
+    setReqResult(data);
+    setCoverRequirements(data.requirements || []);
+    setCoverJobTitle(data.jobTitle || '');
+    setCoverCompany(data.company || '');
     setCoverRequirementsAd(jobAdvertisement);
-    setCoverLetter('');
-    setCoverWarnings([]);
-    setCoverCorrections([]);
-    setCoverError('');
-    setActivePage('cover-letter');
   }
 
   // Auf der Anschreiben-Seite: Anforderungen der eingefügten Anzeige erkennen
   async function detectCoverRequirements() {
-    const jobAdvertisement = coverJobAd.trim();
+    const jobAdvertisement = jobAd.trim();
 
     setCoverError('');
 
@@ -788,11 +792,7 @@ export default function App() {
     setCoverRequirementsLoading(true);
 
     try {
-      const data = await requestRequirements(jobAdvertisement);
-      setCoverRequirements(data.requirements || []);
-      setCoverJobTitle(data.jobTitle || '');
-      setCoverCompany(data.company || '');
-      setCoverRequirementsAd(jobAdvertisement);
+      storeRequirements(await requestRequirements(jobAdvertisement), jobAdvertisement);
     } catch (err) {
       setCoverError(err.message || t("Die Anforderungen konnten nicht erkannt werden. Versuche es noch einmal."));
     } finally {
@@ -848,7 +848,7 @@ export default function App() {
       return;
     }
 
-    const jobAdvertisement = coverJobAd.trim();
+    const jobAdvertisement = jobAd.trim();
 
     if (!jobAdvertisement) {
       setCoverError(t("Bitte füge die Stellenanzeige ein."));
@@ -1247,24 +1247,65 @@ export default function App() {
                 className="card analyzer-form"
               >
 
-                <FilePicker
-                  label={t("Lebenslauf (PDF)")}
-                  accept="application/pdf"
-                  file={file}
-                  onChange={setFile}
+                {analyzeWithProfile ? (
+                  <p className="cover-profile-line">
+                    <strong>{t("Profil:")}</strong>{' '}
+                    {profileData?.personalInfo?.fullName || `#${profileId}`}{' '}
+                    <span className="module-status available">
+                      {t(REVIEW_STATUS_LABELS.CONFIRMED)}
+                    </span>{' '}
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setAnalyzeWithPdf(true)}
+                    >
+                      {t("Stattdessen ein PDF hochladen")}
+                    </button>
+                  </p>
+                ) : (
+                  <>
+                    <FilePicker
+                      label={t("Lebenslauf (PDF)")}
+                      accept="application/pdf"
+                      file={file}
+                      onChange={(selected) => {
+                        setFile(selected);
+                        // Auf "Mein CV-Profil" ist dieselbe Datei schon ausgewählt.
+                        if (!profileFile) setProfileFile(selected);
+                      }}
+                    />
+
+                    {profileId && profileConfirmed ? (
+                      <p className="editor-hint">
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setAnalyzeWithPdf(false)}
+                        >
+                          {t("Doch mein bestätigtes CV-Profil verwenden")}
+                        </button>
+                      </p>
+                    ) : (
+                      <p className="editor-hint">
+                        {t("Mit einem bestätigten CV-Profil musst du kein PDF mehr hochladen.")}{' '}
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setActivePage('profile')}
+                        >
+                          {t("Zum CV-Profil")}
+                        </button>
+                      </p>
+                    )}
+                  </>
+                )}
+
+                <JobAdField
+                  value={jobAd}
+                  onChange={setJobAd}
+                  maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
+                  rows={8}
                 />
-
-                <label className="label">
-                  {t("Stellenanzeige")}
-
-                  <textarea
-                    rows={8}
-                    value={jobAd}
-                    onChange={(e) => setJobAd(e.target.value)}
-                    placeholder={t("Füge hier den vollständigen Text der Stellenanzeige ein...")}
-                    className="textarea"
-                  />
-                </label>
 
                 <button
                   type="submit"
@@ -1820,23 +1861,11 @@ export default function App() {
                 onSubmit={handleExtractRequirements}
                 className="card analyzer-form"
               >
-                <label className="label">
-                  {t("Stellenanzeige")}
-
-                  <textarea
-                    rows={10}
-                    value={reqJobAd}
-                    onChange={(e) => setReqJobAd(e.target.value)}
-                    maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
-                    placeholder={t("Füge hier den vollständigen Text der Stellenanzeige ein...")}
-                    className="textarea"
-                  />
-
-                  <span className="char-counter">
-                    {reqJobAd.length.toLocaleString(locale())} /{' '}
-                    {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString(locale())}{' '}{t("Zeichen")}
-                  </span>
-                </label>
+                <JobAdField
+                  value={jobAd}
+                  onChange={setJobAd}
+                  maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
+                />
 
                 <button
                   type="submit"
@@ -1851,7 +1880,7 @@ export default function App() {
 
               {reqError && <p className="error" role="alert">{reqError}</p>}
 
-              {reqResult && (
+              {reqResult && coverRequirementsCurrent && (
                 <section className="results">
                   <div className="card">
                     <div className="profile-section-heading">
@@ -1868,7 +1897,7 @@ export default function App() {
                         <button
                           type="button"
                           className="module-link"
-                          onClick={applyRequirementsToCoverLetter}
+                          onClick={() => setActivePage('cover-letter')}
                         >
                           {t("Anschreiben erstellen")}
                         </button>
@@ -2032,23 +2061,11 @@ export default function App() {
                     </span>
                   </p>
 
-                  <label className="label">
-                    {t("Stellenanzeige")}
-
-                    <textarea
-                      rows={10}
-                      value={coverJobAd}
-                      onChange={(e) => setCoverJobAd(e.target.value)}
-                      maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
-                      placeholder={t("Füge hier den vollständigen Text der Stellenanzeige ein...")}
-                      className="textarea"
-                    />
-
-                    <span className="char-counter">
-                      {coverJobAd.length.toLocaleString(locale())} /{' '}
-                      {COVER_LETTER_MAX_JOB_AD_LENGTH.toLocaleString(locale())}{' '}{t("Zeichen")}
-                    </span>
-                  </label>
+                  <JobAdField
+                    value={jobAd}
+                    onChange={setJobAd}
+                    maxLength={COVER_LETTER_MAX_JOB_AD_LENGTH}
+                  />
 
                   <div className="cover-requirements">
                     {coverRequirementsCurrent ? (
@@ -2065,7 +2082,7 @@ export default function App() {
                           type="button"
                           className="text-button"
                           onClick={detectCoverRequirements}
-                          disabled={coverRequirementsLoading || !coverJobAd.trim()}
+                          disabled={coverRequirementsLoading || !jobAd.trim()}
                         >
                           {coverRequirementsLoading
                             ? t("Anforderungen werden erkannt ...")
