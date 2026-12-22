@@ -73,6 +73,7 @@ class PseudonymizerTest {
         assertThat(privacy.mask("Ein Team von max. 5 Personen")).isEqualTo("Ein Team von max. 5 Personen");
         assertThat(privacy.mask("MAX MUSTER")).isEqualTo("[NAME]");
         assertThat(privacy.mask("Herr Muster")).isEqualTo("Herr [NAME_PART_1]");
+        assertThat(privacy.mask("asynchrone Messaging-Muster")).isEqualTo("asynchrone Messaging-Muster");
     }
 
     @Test

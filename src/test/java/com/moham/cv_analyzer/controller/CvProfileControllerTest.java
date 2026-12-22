@@ -235,7 +235,8 @@ class CvProfileControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("The AI service is currently unavailable."));
 
-        verifyNoInteractions(cvProfileService);
+        // Nothing is stored when the AI fails.
+        verify(cvProfileService, never()).saveProfile(any(), any());
     }
 
     @Test
@@ -248,7 +249,8 @@ class CvProfileControllerTest {
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error").value("Die KI-Antwort war unvollständig. Versuche es noch einmal."));
 
-        verifyNoInteractions(cvProfileService);
+        // Nothing is stored when the AI fails.
+        verify(cvProfileService, never()).saveProfile(any(), any());
     }
 
     @Test

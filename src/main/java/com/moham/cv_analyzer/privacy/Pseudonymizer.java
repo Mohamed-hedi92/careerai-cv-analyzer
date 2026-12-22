@@ -157,8 +157,10 @@ public final class Pseudonymizer {
         if (exists) {
             return;
         }
-        // Spaces may differ ("Max  Muster", a line break in a PDF).
-        StringBuilder regex = new StringBuilder("(?<![\\p{L}\\p{N}])");
+        // Spaces may differ ("Max  Muster", a line break in a PDF). A part of
+        // a name is no name inside a compound: "Messaging-Muster" stays.
+        boolean part = "NAME_PART".equals(kind);
+        StringBuilder regex = new StringBuilder(part ? "(?<![\\p{L}\\p{N}-])" : "(?<![\\p{L}\\p{N}])");
         String[] words = trimmed.split("\\s+");
         for (int i = 0; i < words.length; i++) {
             if (i > 0) {
@@ -166,7 +168,7 @@ public final class Pseudonymizer {
             }
             regex.append(Pattern.quote(words[i]));
         }
-        regex.append("(?![\\p{L}\\p{N}])");
+        regex.append(part ? "(?![\\p{L}\\p{N}-])" : "(?![\\p{L}\\p{N}])");
         int flags = ignoreCase ? Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE : 0;
         known.add(new Known(kind, trimmed, Pattern.compile(regex.toString(), flags)));
     }
