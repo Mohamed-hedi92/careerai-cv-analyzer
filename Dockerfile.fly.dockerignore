@@ -1,0 +1,18 @@
+# Build context for Dockerfile.fly. Never send secrets, data or build
+# output to the builder.
+.git
+.github
+.idea
+.vscode
+.env
+.env.*
+backups
+*.dump
+THREAT-MODEL.md
+anschreiben-test.txt
+target
+tailscale
+docs
+frontend/node_modules
+frontend/dist
+**/node_modules

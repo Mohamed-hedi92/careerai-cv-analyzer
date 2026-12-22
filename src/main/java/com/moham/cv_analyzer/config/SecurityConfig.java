@@ -1,6 +1,9 @@
 
 package com.moham.cv_analyzer.config;
 
+import org.springframework.http.HttpMethod;
+import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter.CrossOriginOpenerPolicy;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import com.moham.cv_analyzer.i18n.ApiMessages;
 import com.moham.cv_analyzer.ratelimit.RateLimitFilter;
 import com.moham.cv_analyzer.ratelimit.TokenBucketRateLimiter;
@@ -36,6 +39,12 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
+    /** Only this site's own scripts, styles, fonts and API; images also as data: URLs. */
+    public static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; "
+            + "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
+            + "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+
     private final CustomUserDetailsService userDetailsService;
 
     public SecurityConfig(CustomUserDetailsService userDetailsService) {
@@ -66,6 +75,14 @@ public class SecurityConfig {
                         AuthorizationFilter.class
                 )
                 .cors(Customizer.withDefaults())
+                // Same rules as nginx sets for the page (frontend/nginx-app.conf),
+                // for when the backend serves the page itself. Spring adds
+                // nosniff, X-Frame-Options DENY and HSTS (on HTTPS) by default.
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                        .crossOriginOpenerPolicy(coop -> coop.policy(CrossOriginOpenerPolicy.SAME_ORIGIN))
+                )
 
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository)
@@ -103,7 +120,11 @@ public class SecurityConfig {
                                 "/error"
                         ).permitAll()
                         .requestMatchers("/api/**").authenticated()
-                        // The backend serves only /api; everything else is closed.
+                        // The page itself, when the backend serves it (Dockerfile.fly).
+                        // Behind nginx these files never reach the backend.
+                        .requestMatchers(HttpMethod.GET,
+                                "/", "/index.html", "/assets/**", "/favicon.svg", "/icons.svg"
+                        ).permitAll()
                         .anyRequest().denyAll()
                 );
 

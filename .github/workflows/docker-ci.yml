@@ -144,6 +144,34 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/.env)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/.git/config)" = "404"
 
+      # The single image for Fly.io: Spring serves page and API itself.
+      # Started next to the compose database, with the settings fly.toml uses.
+      - name: Fly image serves page and API from one container
+        run: |
+          docker build -f Dockerfile.fly -t careerai-fly .
+          net=$(docker network ls --format '{{.Name}}' | grep '_default$' | head -1)
+          docker run -d --name fly-check --network "$net" -p 8090:8080 \
+            -e DB_URL=jdbc:postgresql://postgres:5432/cv_analyzer \
+            -e DB_USER=cv_user -e DB_PASSWORD=ci-only-password \
+            -e LLM_API_KEY=ci-not-used \
+            -e SERVER_FORWARD_HEADERS_STRATEGY=native \
+            -e DB_POOL_MIN_IDLE=0 -e DB_POOL_MAX_SIZE=5 -e DB_POOL_IDLE_TIMEOUT_MS=60000 \
+            careerai-fly
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8090/api/health && break
+            sleep 3
+          done
+          curl -fsS -D fly-page.txt -o fly-index.html http://localhost:8090/
+          grep -q '<div id="root">' fly-index.html
+          grep -i "^content-security-policy: default-src 'self'" fly-page.txt
+          grep -i "^x-frame-options: DENY" fly-page.txt
+          grep -i "^referrer-policy: no-referrer" fly-page.txt
+          asset=$(grep -o '/assets/[^"]*\.js' fly-index.html | head -1)
+          curl -fsS -o /dev/null "http://localhost:8090$asset"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8090/api/cv-profiles)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8090/.env)" != "200"
+          docker logs fly-check 2>&1 | tail -5
+
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color
