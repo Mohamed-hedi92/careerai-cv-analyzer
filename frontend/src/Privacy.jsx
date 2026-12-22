@@ -27,6 +27,10 @@ export default function Privacy() {
         {t("Für Analyse, Profil-Erkennung und Anschreiben schickt die App den Text deines Lebenslaufs bzw. Profils und der Stellenanzeige an den KI-Dienst Groq (USA). Die Ergebnisse erstellt eine KI. Prüfe sie, bevor du sie verwendest. Die Verbindung ins Internet läuft über einen Tunnel-Dienst: Tailscale, das die Verbindung nur verschlüsselt weiterleitet, oder Cloudflare, das sie unterwegs entschlüsselt.")}
       </p>
 
+      <p>
+        {t("Vorher ersetzt die App Name, E-Mail, Telefon, Anschrift, Links, Arbeitgeber und Hochschulen durch Platzhalter wie [NAME], soweit sie sie erkennt, und setzt sie in der Antwort wieder ein. Zeiträume, Tätigkeiten und Kenntnisse gehen mit, denn ohne sie gibt es keine Analyse. Beim allerersten Hochladen kennt die App deinen Namen noch nicht; ab dem zweiten Mal ersetzt sie ihn auch dort.")}
+      </p>
+
       <h3>{t("Löschen")}</h3>
       <p>
         {t("Einzelne Profile löschst du unter „Mein CV-Profil“. Unter „Konto“ löschst du dein Konto mit allen Profilen. In den Backups ist es spätestens nach 14 Tagen nicht mehr enthalten.")}

@@ -1,6 +1,8 @@
 
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.privacy.Pseudonymizer;
+
 import com.moham.cv_analyzer.dto.CvProfileSummary;
 import com.moham.cv_analyzer.model.AppUser;
 import com.moham.cv_analyzer.model.CvProfile;
@@ -180,6 +182,26 @@ public class CvProfileService {
                     "Das CV-Profil konnte nicht bestätigt werden.", e
             );
         }
+    }
+
+    /**
+     * Placeholders for the personal data the app already knows about this
+     * user: the account e-mail and name, contacts, employers and schools of
+     * every stored profile. Used before a CV goes to the AI. Profiles that
+     * cannot be read are skipped.
+     */
+    @Transactional(readOnly = true)
+    public Pseudonymizer pseudonymizerFor(String email) {
+        Pseudonymizer pseudonymizer = new Pseudonymizer().addEmail(email);
+        AppUser owner = findOwner(email);
+        for (CvProfile stored : repository.findByOwner_IdOrderByCreatedAtDescIdDesc(owner.getId())) {
+            try {
+                pseudonymizer.addProfile(jsonMapper.readValue(stored.getProfileData(), CvProfileDraft.class));
+            } catch (Exception e) {
+                // Unreadable profile: nothing to learn from it.
+            }
+        }
+        return pseudonymizer;
     }
 
     /**

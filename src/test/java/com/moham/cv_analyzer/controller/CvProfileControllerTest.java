@@ -228,27 +228,29 @@ class CvProfileControllerTest {
     @Test
     void extractShouldReturn503WhenTheAiIsUnavailable() throws Exception {
         when(pdfExtractionService.extractText(any())).thenReturn("Lebenslauf");
-        when(cvProfileExtractionService.extractProfile("Lebenslauf"))
+        when(cvProfileExtractionService.extractProfile(eq("Lebenslauf"), any()))
                 .thenThrow(new LlmUnavailableException("The AI service is currently unavailable.", null));
 
         mockMvc.perform(multipart("/api/cv-profiles/extract").file(CV_PDF))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("The AI service is currently unavailable."));
 
-        verifyNoInteractions(cvProfileService);
+        // Nothing is stored when the AI fails.
+        verify(cvProfileService, never()).saveProfile(any(), any());
     }
 
     @Test
     void extractShouldReturn502WhenTheAiAnswerIsUnusable() throws Exception {
         when(pdfExtractionService.extractText(any())).thenReturn("Lebenslauf");
-        when(cvProfileExtractionService.extractProfile("Lebenslauf"))
+        when(cvProfileExtractionService.extractProfile(eq("Lebenslauf"), any()))
                 .thenThrow(new LlmResponseException("Das erkannte CV-Profil konnte nicht gelesen werden."));
 
         mockMvc.perform(multipart("/api/cv-profiles/extract").file(CV_PDF))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error").value("Die KI-Antwort war unvollständig. Versuche es noch einmal."));
 
-        verifyNoInteractions(cvProfileService);
+        // Nothing is stored when the AI fails.
+        verify(cvProfileService, never()).saveProfile(any(), any());
     }
 
     @Test

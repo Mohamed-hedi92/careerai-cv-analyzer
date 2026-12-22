@@ -73,8 +73,9 @@ public class CvProfileController {
                         .body(Map.of("error", "Im PDF ist kein lesbarer Text. Falls es ein Scan ist, exportiere den Lebenslauf als Text-PDF."));
             }
 
-            CvProfileDraft draft =
-                    cvProfileExtractionService.extractProfile(cvText);
+            // Personal data the app already knows goes to the AI as placeholders.
+            CvProfileDraft draft = cvProfileExtractionService.extractProfile(
+                    cvText, cvProfileService.pseudonymizerFor(userDetails.getUsername()));
 
             CvProfile savedProfile = cvProfileService.saveProfile(
                     draft,

@@ -3,6 +3,8 @@ package com.moham.cv_analyzer.service;
 
 import com.moham.cv_analyzer.llm.LlmChatClient;
 import com.moham.cv_analyzer.model.CvProfileDraft;
+import com.moham.cv_analyzer.privacy.ProfileTexts;
+import com.moham.cv_analyzer.privacy.Pseudonymizer;
 import com.moham.cv_analyzer.requirements.JobRequirement;
 import com.moham.cv_analyzer.requirements.RequirementGrounding;
 import org.springframework.beans.factory.annotation.Value;
@@ -197,7 +199,7 @@ public class CoverLetterService {
 
         Return only the complete cover letter as plain text.
         Do not return JSON, Markdown code fences or explanations.
-        """;
+        """ + Pseudonymizer.PROMPT_NOTE;
 
 
     static final int MAX_REQUIREMENTS = 40;
@@ -265,8 +267,14 @@ public class CoverLetterService {
 
         List<JobRequirement> keyRequirements = validRequirements(requirements);
 
-        CvProfileDraft profile =
+        CvProfileDraft confirmedProfile =
                 cvProfileService.getConfirmedProfile(cvProfileId, email);
+
+        // Everything below works on placeholders ([NAME], [EMPLOYER_1], ...):
+        // the profile, every AI answer and the hints. Only the result at the
+        // end gets the real values back.
+        Pseudonymizer privacy = new Pseudonymizer().addProfile(confirmedProfile).addEmail(email);
+        CvProfileDraft profile = ProfileTexts.map(confirmedProfile, privacy::mask);
 
         String profileJson;
         try {
@@ -277,9 +285,9 @@ public class CoverLetterService {
 
         String userMessage = buildUserMessage(language, profileJson, jobAdvertisement, keyRequirements);
 
-        String draft = CoverLetterReview.normalizeTypography(
+        String draft = privacy.mask(CoverLetterReview.normalizeTypography(
                 llmChatClient.complete(SYSTEM_PROMPT, userMessage, 0.3, maxCompletionTokens, false)
-        );
+        ));
 
         // 1. Find problems in the draft: word rules plus the AI fact check,
         //    which catches inventions no word list knows ("Scrum-Team").
@@ -287,7 +295,8 @@ public class CoverLetterService {
                 CoverLetterReview.findRevisableIssues(draft, profileJson));
         CoverLetterRefiner.FactCheck factCheck = refiner.findUnsupportedStatements(draft, profileJson);
         List<CoverLetterReview.Issue> unsupported = new ArrayList<>();
-        for (String quote : factCheck.quotes()) {
+        for (String answerQuote : factCheck.quotes()) {
+            String quote = privacy.mask(answerQuote);
             if (!overlapsAny(quote, issues)) {
                 unsupported.add(new CoverLetterReview.Issue(quote, CoverLetterReview.IssueKind.UNSUPPORTED));
             }
@@ -297,7 +306,7 @@ public class CoverLetterService {
         // 2. One correction round for all of them. It sometimes keeps a
         //    sentence it has already merged into the previous one.
         CoverLetterRefiner.Revision revision = refiner.reviseChecked(draft, profileJson, issues);
-        String letter = CoverLetterReview.removeRepeatedSentences(revision.letter());
+        String letter = CoverLetterReview.removeRepeatedSentences(privacy.mask(revision.letter()));
 
         List<String> corrections = new ArrayList<>();
         if (!letter.equals(draft)) {
@@ -332,7 +341,10 @@ public class CoverLetterService {
                     + "Prüfe den Text bitte besonders genau.");
         }
 
-        return new CoverLetterResult(letter, List.copyOf(warnings), List.copyOf(corrections));
+        return new CoverLetterResult(
+                privacy.unmask(letter),
+                warnings.stream().map(privacy::unmask).toList(),
+                corrections.stream().map(privacy::unmask).toList());
     }
 
     /**

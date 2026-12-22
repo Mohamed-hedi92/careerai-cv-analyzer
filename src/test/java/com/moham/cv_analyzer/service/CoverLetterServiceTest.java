@@ -131,6 +131,41 @@ class CoverLetterServiceTest {
     }
 
     @Test
+    void personalDataGoesOutAsPlaceholdersAndComesBackInTheLetter() {
+        CvProfileDraft profile = new CvProfileDraft(
+                new CvProfileDraft.PersonalInfo("Max Muster", "max@example.com", "+49 151 23456789", "Bonn"),
+                "Java-Backend-Entwickler",
+                List.of("Java", "Spring Boot"),
+                List.of(new CvProfileDraft.Experience("Beispiel GmbH", "Entwickler", "2022", "2025",
+                        List.of("REST-APIs mit Spring Boot entwickelt"), List.of("Java"))),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                CvProfileDraft.ReviewStatus.CONFIRMED
+        );
+        when(cvProfileService.getConfirmedProfile(1L, "user@example.com")).thenReturn(profile);
+
+        ArgumentCaptor<String> userMessage = ArgumentCaptor.forClass(String.class);
+        when(llmChatClient.complete(anyString(), userMessage.capture(), eq(0.3), eq(4096), eq(false)))
+                .thenReturn("Bei [EMPLOYER_1] habe ich REST-APIs mit Spring Boot entwickelt.\n\n"
+                        + "Mit freundlichen Grüßen\n[NAME]");
+
+        CoverLetterService.CoverLetterResult result = coverLetterService.generate(
+                1L, "user@example.com", "Java-Entwickler (m/w/d)", "de", null);
+
+        String sent = userMessage.getValue();
+        assertFalse(sent.contains("Max Muster"));
+        assertFalse(sent.contains("max@example.com"));
+        assertFalse(sent.contains("23456789"));
+        assertFalse(sent.contains("Beispiel GmbH"));
+        assertTrue(sent.contains("[EMPLOYER_1]"));
+        assertTrue(result.coverLetter().contains("Bei Beispiel GmbH habe ich"));
+        assertTrue(result.coverLetter().endsWith("Max Muster"));
+        assertFalse(result.coverLetter().contains("["));
+    }
+
+    @Test
     void shouldSendRequirementsAndReturnReviewedLetter() {
         CvProfileDraft profile = new CvProfileDraft(
                 new CvProfileDraft.PersonalInfo("Max Muster", "max@example.com", null, "Bonn"),
