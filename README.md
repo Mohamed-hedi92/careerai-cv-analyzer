@@ -49,6 +49,68 @@ proxy (Caddy, Traefik, a load balancer) runs in front of it, enable the
 `set_real_ip_from` lines in `frontend/nginx.conf` for that proxy's address;
 otherwise all visitors share one login limit.
 
+## Hosting on Fly.io with Neon (no own machine)
+
+The app runs on one small Fly.io machine in Frankfurt; the database is a
+free Neon Postgres, also in Frankfurt. `Dockerfile.fly` builds a single
+image in which Spring Boot serves the page and the API itself (no nginx).
+The compose setup below stays available for running on your own machine.
+
+Cost: Fly's Free plan includes 5 US dollars of usage a month; one
+`shared-cpu-1x` machine with 512 MB stays below that. Usage above it is
+billed (Pay As You Go), so check the usage page in the Fly dashboard now
+and then. Neon's Free plan costs nothing; its database sleeps after
+5 minutes without queries and wakes on the next one.
+
+### 1. Database on Neon
+
+1. Create a project on neon.com: region *AWS Europe Central 1 (Frankfurt)*,
+   Postgres 17.
+2. Under *Connect*, turn **off** *Connection pooling* (Flyway needs a direct
+   connection) and note host, database, user and password.
+3. The JDBC URL is `jdbc:postgresql://<host>/<database>?sslmode=require`.
+
+Flyway creates the tables on the first start. To take your current data
+along, restore a dump from the compose setup into Neon once:
+`pg_restore --no-owner --clean --if-exists -d "<neon connection string>" careerai.dump`.
+
+### 2. App on Fly.io
+
+```bash
+# Install flyctl: https://fly.io/docs/flyctl/install/ , then
+fly auth login
+fly apps create <your-app-name>      # e.g. careerai-yourname
+```
+
+Set `app = "<your-app-name>"` in `fly.toml`. Then store the settings as
+secrets (they never go into the repo or the image):
+
+```bash
+fly secrets set \
+  DB_URL="jdbc:postgresql://<host>/<database>?sslmode=require" \
+  DB_USER="<user>" DB_PASSWORD="<password>" \
+  LLM_API_KEY="<groq key>" \
+  REGISTRATION_INVITE_CODE="<invite code>" \
+  CORS_ALLOWED_ORIGINS="https://<your-app-name>.fly.dev" \
+  APP_PUBLIC_URL="https://<your-app-name>.fly.dev"
+fly deploy
+```
+
+Optional: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`,
+`MAIL_FROM` for password reset mails, and `LLM_REFINE_MODEL`.
+
+The app is then at `https://<your-app-name>.fly.dev`. Useful commands:
+`fly logs` (log), `fly status` (machine), `fly deploy` (after a `git pull`).
+
+Notes:
+- `fly.toml` keeps exactly one machine always on: sessions and rate limits
+  live in memory, and a sleeping machine would make the first visitor wait.
+- The pool settings in `fly.toml` let Neon sleep when nobody uses the app;
+  the health check (`/api/health`) does not touch the database.
+- If the JDBC driver cannot reach Neon (an "endpoint ID" error), append
+  `&options=endpoint%3D<endpoint-id>` to `DB_URL`; the endpoint ID is the
+  first part of the host name (`ep-...`).
+
 ## Closed beta over the internet
 
 For a few testers, without a server: the app runs on your machine and a

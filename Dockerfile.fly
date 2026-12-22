@@ -1,0 +1,34 @@
+# One image for Fly.io (or any host that runs a single container): Spring
+# Boot serves the API and the built React page from the same origin, so no
+# nginx is needed. The compose setup (nginx + backend) stays as it is.
+# Build:  docker build -f Dockerfile.fly -t careerai-fly .
+
+# ---- frontend build ----
+FROM node:22-alpine AS frontend
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# ---- backend build ----
+FROM eclipse-temurin:17-jdk AS build
+WORKDIR /app
+COPY mvnw pom.xml ./
+COPY .mvn .mvn
+RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+COPY src src
+# The page becomes part of the jar; Spring serves it from classpath:/static.
+COPY --from=frontend /app/dist src/main/resources/static
+RUN ./mvnw -B -q -DskipTests package && cp target/*.jar app.jar
+
+# ---- runtime ----
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+RUN useradd --system --uid 1001 careerai
+USER careerai
+COPY --from=build /app/app.jar app.jar
+EXPOSE 8080
+# Sized for a 512 MB machine: heap at most 60 % of RAM, a small GC and
+# smaller thread stacks. Secrets come from the environment (fly secrets).
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-XX:+UseSerialGC", "-Xss512k", "-XX:ReservedCodeCacheSize=64m", "-XX:MaxMetaspaceSize=160m", "-jar", "/app/app.jar"]
