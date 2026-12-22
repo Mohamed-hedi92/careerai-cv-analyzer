@@ -82,4 +82,28 @@ class CvProfileExtractionServiceTest {
         assertTrue(message.getValue().contains("x".repeat(CvProfileExtractionService.MAX_CV_LENGTH)));
         assertTrue(!message.getValue().contains("x".repeat(CvProfileExtractionService.MAX_CV_LENGTH + 1)));
     }
+
+    @Test
+    void contactsGoToTheAiAsPlaceholdersAndComeBackReal() {
+        org.mockito.ArgumentCaptor<String> message = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(client.complete(anyString(), message.capture(), eq(0.0), eq(8192), eq(true))).thenReturn("""
+                {"personalInfo":{"fullName":"[NAME]","email":"[EMAIL]","phone":null,"location":null},
+                 "experiences":[{"company":"[EMPLOYER_1]","position":"Entwickler"}]}
+                """);
+        com.moham.cv_analyzer.privacy.Pseudonymizer known = new com.moham.cv_analyzer.privacy.Pseudonymizer()
+                .addName("Max Muster");
+        known.addProfile(new CvProfileDraft(null, null, null,
+                java.util.List.of(new CvProfileDraft.Experience("Beispiel GmbH", null, null, null, null, null)),
+                null, null, null, null, null));
+
+        CvProfileDraft draft = service.extractProfile(
+                "Max Muster\nmax@example.com\nEntwickler bei Beispiel GmbH", known);
+
+        assertTrue(!message.getValue().contains("Max Muster"));
+        assertTrue(!message.getValue().contains("max@example.com"));
+        assertTrue(!message.getValue().contains("Beispiel GmbH"));
+        assertEquals("Max Muster", draft.personalInfo().fullName());
+        assertEquals("max@example.com", draft.personalInfo().email());
+        assertEquals("Beispiel GmbH", draft.experiences().get(0).company());
+    }
 }

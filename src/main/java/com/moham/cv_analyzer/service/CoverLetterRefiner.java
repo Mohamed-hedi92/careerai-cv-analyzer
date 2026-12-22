@@ -1,5 +1,7 @@
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.privacy.Pseudonymizer;
+
 import com.moham.cv_analyzer.llm.LlmChatClient;
 import com.moham.cv_analyzer.requirements.RequirementGrounding;
 import org.slf4j.Logger;
@@ -87,7 +89,7 @@ public class CoverLetterRefiner {
         OUTPUT:
         Return only JSON in this form:
         {"replacements":[{"id":1,"text":"replacement sentence, or empty to delete"}]}
-        """;
+        """ + Pseudonymizer.PROMPT_NOTE;
 
     static final String FACT_CHECK_PROMPT = """
         You check a cover letter against the candidate's confirmed CV profile.
@@ -119,7 +121,7 @@ public class CoverLetterRefiner {
         OUTPUT:
         Return only JSON in this form:
         {"unsupported":[{"quote":"exact passage from the letter"}]}
-        """;
+        """ + Pseudonymizer.PROMPT_NOTE;
 
     /** Result of the fact check. {@code completed} is false if it could not run. */
     public record FactCheck(List<String> quotes, boolean completed) {

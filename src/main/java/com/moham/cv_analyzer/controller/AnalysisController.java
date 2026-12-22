@@ -4,6 +4,7 @@ import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.llm.LlmUnavailableException;
 import com.moham.cv_analyzer.model.AnalysisResult;
 import com.moham.cv_analyzer.service.InvalidPdfException;
+import com.moham.cv_analyzer.service.CvProfileService;
 import com.moham.cv_analyzer.service.LlmAnalysisService;
 import com.moham.cv_analyzer.service.PdfExtractionService;
 import org.slf4j.Logger;
@@ -25,10 +26,16 @@ public class AnalysisController {
 
     private final PdfExtractionService pdfService;
     private final LlmAnalysisService llmService;
+    private final CvProfileService cvProfileService;
 
-    public AnalysisController(PdfExtractionService pdfService, LlmAnalysisService llmService) {
+    public AnalysisController(
+            PdfExtractionService pdfService,
+            LlmAnalysisService llmService,
+            CvProfileService cvProfileService
+    ) {
         this.pdfService = pdfService;
         this.llmService = llmService;
+        this.cvProfileService = cvProfileService;
     }
 
     @PostMapping
@@ -45,7 +52,9 @@ public class AnalysisController {
                 return ResponseEntity.unprocessableEntity().body(
                         Map.of("error", "Im PDF ist kein lesbarer Text. Falls es ein Scan ist, exportiere den Lebenslauf als Text-PDF."));
             }
-            AnalysisResult result = llmService.analyze(principal.getName(), cvText, jobAd);
+            // Personal data the app already knows goes to the AI as placeholders.
+            AnalysisResult result = llmService.analyze(principal.getName(), cvText, jobAd,
+                    cvProfileService.pseudonymizerFor(principal.getName()));
             return ResponseEntity.ok(result);
         } catch (InvalidPdfException e) {
             return badRequest(e.getMessage());

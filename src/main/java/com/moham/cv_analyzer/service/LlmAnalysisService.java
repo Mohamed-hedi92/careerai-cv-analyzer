@@ -1,5 +1,7 @@
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.privacy.Pseudonymizer;
+
 import com.moham.cv_analyzer.llm.LlmChatClient;
 import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.model.AnalysisResult;
@@ -64,7 +66,7 @@ public class LlmAnalysisService {
                           "status": "NOT_DOCUMENTED or UNCLEAR" } ],
               "suggestions": [ { "title": "string", "detail": "concrete, actionable suggestion" } ]
             }
-            """;
+            """ + Pseudonymizer.PROMPT_NOTE;
 
     static final String DEFAULT_DISCLAIMER =
             "Der Wert ist eine Schätzung, keine Einstellungswahrscheinlichkeit.";
@@ -108,7 +110,18 @@ public class LlmAnalysisService {
      *                shared between users, even for the same CV and ad
      */
     public AnalysisResult analyze(String userKey, String cvText, String jobAd) {
+        return analyze(userKey, cvText, jobAd, null);
+    }
+
+    /**
+     * @param pseudonymizer personal data the app already knows about the user;
+     *                      may be null (then only patterns are hidden). The CV
+     *                      goes to the AI with placeholders; the result comes
+     *                      back with the real values.
+     */
+    public AnalysisResult analyze(String userKey, String cvText, String jobAd, Pseudonymizer pseudonymizer) {
         Objects.requireNonNull(userKey, "userKey");
+        Pseudonymizer privacy = pseudonymizer != null ? pseudonymizer : new Pseudonymizer();
         String truncatedCv = truncate(cvText, 15000);
         String truncatedJobAd = truncate(jobAd, 8000);
         String cacheKey = buildCacheKey(userKey, normalizeForCache(truncatedCv),
@@ -124,16 +137,19 @@ public class LlmAnalysisService {
             cache.remove(cacheKey, cached);
         }
 
-        LlmAnalysis llm = callLlm(truncatedCv, truncatedJobAd);
+        LlmAnalysis llm = callLlm(privacy.mask(truncatedCv), truncatedJobAd);
 
         // The model sometimes leaves out lists or entries. Missing lists are
         // empty, entries without their main field are dropped.
         List<AnalysisResult.MatchingSkill> matched = clean(llm.matchingSkills(), m ->
-                isBlank(m.skill()) ? null : new AnalysisResult.MatchingSkill(m.skill().trim(), m.evidence()));
+                isBlank(m.skill()) ? null : new AnalysisResult.MatchingSkill(
+                        privacy.unmask(m.skill().trim()), privacy.unmask(m.evidence())));
         List<AnalysisResult.Gap> gaps = clean(llm.gaps(), g ->
-                isBlank(g.requirement()) ? null : new AnalysisResult.Gap(g.requirement().trim(), g.reason(), g.status()));
+                isBlank(g.requirement()) ? null : new AnalysisResult.Gap(
+                        privacy.unmask(g.requirement().trim()), privacy.unmask(g.reason()), g.status()));
         List<AnalysisResult.Suggestion> suggestions = clean(llm.suggestions(), s ->
-                isBlank(s.title()) && isBlank(s.detail()) ? null : new AnalysisResult.Suggestion(s.title(), s.detail()));
+                isBlank(s.title()) && isBlank(s.detail()) ? null : new AnalysisResult.Suggestion(
+                        privacy.unmask(s.title()), privacy.unmask(s.detail())));
 
         if (matched.isEmpty() && gaps.isEmpty()) {
             // Nothing to score: an answer without any requirement is not an analysis.

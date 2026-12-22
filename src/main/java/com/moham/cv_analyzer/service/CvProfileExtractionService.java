@@ -1,5 +1,8 @@
 package com.moham.cv_analyzer.service;
 
+import com.moham.cv_analyzer.privacy.ProfileTexts;
+import com.moham.cv_analyzer.privacy.Pseudonymizer;
+
 import com.moham.cv_analyzer.llm.LlmChatClient;
 import com.moham.cv_analyzer.llm.LlmResponseException;
 import com.moham.cv_analyzer.model.CvProfileDraft;
@@ -134,7 +137,7 @@ public class CvProfileExtractionService {
 
         Each language must contain:
         name, proficiency.
-        """;
+        """ + Pseudonymizer.PROMPT_NOTE;
 
     private final LlmChatClient llmChatClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
@@ -148,6 +151,16 @@ public class CvProfileExtractionService {
     }
 
     public CvProfileDraft extractProfile(String cvText) {
+        return extractProfile(cvText, null);
+    }
+
+    /**
+     * @param pseudonymizer personal data the app already knows about the user
+     *                      (may be null: then only patterns like e-mail
+     *                      addresses and phone numbers are hidden)
+     */
+    public CvProfileDraft extractProfile(String cvText, Pseudonymizer pseudonymizer) {
+        Pseudonymizer privacy = pseudonymizer != null ? pseudonymizer : new Pseudonymizer();
         if (cvText == null || cvText.isBlank()) {
             throw new IllegalArgumentException("Der Lebenslauf enthält keinen Text.");
         }
@@ -158,7 +171,7 @@ public class CvProfileExtractionService {
 
             ## CV
             %s
-            """.formatted(truncatedCv);
+            """.formatted(privacy.mask(truncatedCv));
 
         String content = llmChatClient.complete(EXTRACTION_PROMPT, userMessage, 0.0, maxCompletionTokens, true);
 
@@ -172,7 +185,7 @@ public class CvProfileExtractionService {
         if (draft == null) {
             throw new LlmResponseException("Die KI hat kein CV-Profil geliefert.");
         }
-        return clean(draft);
+        return clean(ProfileTexts.map(draft, privacy::unmask));
     }
 
     /**
